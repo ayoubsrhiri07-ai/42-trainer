@@ -1,0 +1,16 @@
+Exercice  : ft_putnbr_base
+Fichier   : rendu/04_ft_putnbr_base/ft_putnbr_base.c
+Autorisé  : write
+
+Écris :   int ft_putnbr_base(unsigned long n, char *base);
+
+Affiche n dans la base donnée. La taille de la base = longueur de la chaîne.
+Retourne le nombre de caractères écrits.
+
+Exemples :
+  ft_putnbr_base(255, "0123456789abcdef") -> "ff",  retourne 2
+  ft_putnbr_base(255, "0123456789ABCDEF") -> "FF",  retourne 2
+  ft_putnbr_base(8,   "01234567")         -> "10",  retourne 2
+  ft_putnbr_base(0,   "0123456789")       -> "0",   retourne 1
+
+C'est LA fonction clé : elle sert pour %u, %x, %X et %p.

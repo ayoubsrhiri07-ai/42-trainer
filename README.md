@@ -6,6 +6,11 @@ Contenu actuel : la **libft** selon le sujet **v19.3** (43 exercices : partie 1 
 partie 3 **listes chaînées**, désormais obligatoire : il n'y a plus de bonus), **18 cours** avec quiz,
 un mode **enchaînement** et un mode **examen**.
 
+**Nouveau : projet ft_printf** (partie 4) : 7 exercices (`ft_print_char`, `ft_print_str`, `ft_print_nbr`,
+`ft_print_unsigned`, `ft_print_hex`, `ft_print_ptr`, puis `ft_printf` complet `cspdiuxX%`), un cours avec quiz
+et un cours « fonction par fonction » pour chacun. Les tests vérifient ce qui est affiché **et** la valeur de retour,
+comme la moulinette (`(null)` et `(nil)` façon Linux). Filtre **ft_printf** dans la liste des exercices.
+
 ## Lancer
 Double-clique sur **`Lancer 42 Trainer.bat`**. Une fenêtre noire s'ouvre (le serveur) et ton
 navigateur affiche l'appli sur `http://localhost:4242`. Ferme la fenêtre noire pour arrêter.
@@ -43,7 +48,7 @@ Si `gcc` ou `norminette` sont introuvables, la page **Réglages** le dit.
 server.py        serveur local (127.0.0.1 uniquement)
 engine.py        la moulinette (norminette, gcc, tests, limites de temps/sortie)
 game.py          XP, niveaux, série, succès, examen
-catalog/         les exercices (libft_p1.py, libft_p2.py, libft_p3.py) : ajoute-en en copiant une fiche
+catalog/         les exercices (libft_p1.py, libft_p2.py, libft_p3.py, printf.py) : ajoute-en en copiant une fiche
 runtime/         harnais de test C + solutions de référence (runtime/ref)
 tools/selftest.py  vérifie que les solutions de référence passent ET que 55 solutions fausses sont refusées
 web/             l'interface (HTML/CSS/JS, aucune dépendance)

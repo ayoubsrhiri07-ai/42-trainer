@@ -140,20 +140,20 @@ def main():
         # 6c. cours et quiz
         from catalog import LESSONS
         c, lst = call("lessons")
-        check("18 cours listes (dont les listes chainees, Makefile, memoire, debug)", c == 200 and len(lst) == len(LESSONS) >= 18
-              and {"lists", "compile", "memory", "conv", "recursion", "debug"} <= {l["id"] for l in lst}, len(lst))
+        check("19 cours listes (dont listes chainees, Makefile, memoire, debug, ft_printf)", c == 200 and len(lst) == len(LESSONS) >= 19
+              and {"lists", "compile", "memory", "conv", "recursion", "debug", "printf"} <= {l["id"] for l in lst}, len(lst))
         check("tous les cours ont un niveau et une duree", all(l.get("level") and l.get("time") for l in lst), [l["id"] for l in lst if not l.get("level")])
         parts = {}
         for e in server.EXERCISES:
             parts[e["part"]] = parts.get(e["part"], 0) + 1
-        check("catalogue v19.3 : 23 + 11 + 9 exercices (parties 1, 2, 3)", parts == {1: 23, 2: 11, 3: 9}, parts)
+        check("catalogue : libft v19.3 (23 + 11 + 9) + ft_printf (7)", parts == {1: 23, 2: 11, 3: 9, 4: 7}, parts)
         from catalog import func_courses
         probs = func_courses.check([e["id"] for e in server.EXERCISES])
-        check("cours fonction par fonction : 43 fonctions, toutes les lignes de code expliquees", not probs and len(func_courses.FUNCS) == 43, probs[:5])
+        check("cours fonction par fonction : 50 fonctions, toutes les lignes de code expliquees", not probs and len(func_courses.FUNCS) == 50, probs[:5])
         nodeep = [(x["id"], w[0]) for x in func_courses.FUNCS for w in x["walk"] if len(w) < 4 or not w[3]]
         check("chaque explication de ligne a son detail « pourquoi on ecrit ca »", not nodeep, nodeep[:5])
         c, fl = call("funcs")
-        check("API /funcs : 43 cours", c == 200 and len(fl) == 43, c)
+        check("API /funcs : 50 cours", c == 200 and len(fl) == 50, c)
         c, fd = call("func/ft_split")
         check("API /func/ft_split : code, explications, voisins", c == 200 and fd["code"] and fd["walk"] and fd["prev"] and fd["next"], fd.get("prev"))
         c, _ = call("func/inconnu")

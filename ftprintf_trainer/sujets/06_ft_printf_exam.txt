@@ -1,0 +1,16 @@
+Exercice  : ft_printf (version examen)
+Fichier   : rendu/06_ft_printf_exam/ft_printf.c   (un seul fichier, pas de .h)
+Autorisé  : malloc, free, write, va_start, va_arg, va_copy, va_end
+
+Écris :   int ft_printf(const char *format, ... );
+
+Gère seulement : %s  %d  %x
+Retourne le nombre total de caractères écrits, comme printf.
+
+Exemples :
+  ft_printf("%s\n", "toto");               -> "toto\n"
+  ft_printf("Magic %s is %d", "number", 42) -> "Magic number is 42"
+  ft_printf("Hexa %x\n", 42);              -> "Hexa 2a\n"
+
+Tout dans un seul fichier : tes helpers doivent être "static".
+Chrono conseillé : 45 min.

@@ -1,0 +1,15 @@
+Exercice  : ft_putnbr
+Fichier   : rendu/03_ft_putnbr/ft_putnbr.c
+Autorisé  : write
+
+Écris :   int ft_putnbr(int n);
+
+Affiche n en base 10. Retourne le nombre de caractères écrits (signe compris).
+
+Exemples :
+  ft_putnbr(42)          -> "42",          retourne 2
+  ft_putnbr(-7)          -> "-7",          retourne 2
+  ft_putnbr(-2147483648) -> "-2147483648", retourne 11
+
+Piège : -(-2147483648) ne tient pas dans un int. Passe par un long.
+Astuce : récursion -> affiche n / 10 d'abord, puis le chiffre n % 10.

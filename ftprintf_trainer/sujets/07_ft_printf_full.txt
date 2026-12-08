@@ -1,0 +1,18 @@
+Exercice  : ft_printf (version projet)
+Fichiers  : rendu/07_ft_printf_full/*.c  (+ ft_printf.h si tu veux)
+Autorisé  : malloc, free, write, va_start, va_arg, va_copy, va_end
+
+Écris :   int ft_printf(const char *format, ...);
+
+Gère : %c %s %p %d %i %u %x %X %%
+Retourne le nombre total de caractères écrits, -1 si erreur.
+
+Rappels :
+  %c  -> va_arg(ap, int)         (un char est promu en int)
+  %d %i -> int, attention INT_MIN
+  %u %x %X -> unsigned int       (-1 en %u = 4294967295)
+  %p  -> void *, "(nil)" si NULL
+  %s  -> "(null)" si NULL
+
+C'est le projet entier. Refais-le de zéro, sans regarder, jusqu'à 100 %.
+Chrono conseillé : 1 h.

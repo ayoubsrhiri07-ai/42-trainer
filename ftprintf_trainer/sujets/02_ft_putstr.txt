@@ -1,0 +1,13 @@
+Exercice  : ft_putstr
+Fichier   : rendu/02_ft_putstr/ft_putstr.c
+Autorisé  : write
+
+Écris :   int ft_putstr(char *s);
+
+Affiche la chaîne s. Retourne sa longueur (le nombre de caractères écrits).
+Si s vaut NULL, affiche "(null)" et retourne 6  (comme printf("%s", NULL)).
+
+Exemples :
+  ft_putstr("salut")  -> affiche salut,  retourne 5
+  ft_putstr("")       -> n'affiche rien, retourne 0
+  ft_putstr(NULL)     -> affiche (null), retourne 6

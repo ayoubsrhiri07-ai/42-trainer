@@ -420,11 +420,52 @@ lesson("debug", "🐞", "Déboguer : segfault, printf, gdb et fuites",
         q("Un timeout dans le trainer évoque d'abord…", ["une boucle infinie", "une fuite mémoire", "une faute de norme"], 0, "Le programme ne finit jamais : souvent un '\\0' non détecté ou un indice jamais incrémenté.")],
        [])
 
+# --------------------------------------------------------------------------- projet ft_printf
+lesson("printf", "🖨️", "ft_printf : fonctions variadiques et conversions",
+       "Tout ce qu'il faut pour recoder printf : va_list, le bon type pour chaque conversion, la valeur de retour.",
+       [H("Le sujet en une phrase"),
+        P("Écrire `int ft_printf(const char *format, ...)` qui gère `%c %s %p %d %i %u %x %X %%`, sans buffer, "
+          "rangée dans `libftprintf.a` (créée avec `ar`), avec le header `ft_printf.h`. Elle renvoie le **nombre de caractères écrits**."),
+        H("1. Une fonction variadique"),
+        P("Le `...` veut dire : « un nombre d'arguments inconnu ». On les lit un par un avec les macros de `<stdarg.h>` :"),
+        CODE("int\tsomme(int n, ...)\n{\n\tva_list\tap;\n\tint\t\ttotal;\n\n\tva_start(ap, n);        /* après le dernier paramètre nommé */\n\ttotal = 0;\n\twhile (n--)\n\t\ttotal += va_arg(ap, int);   /* lit le suivant, AVEC SON TYPE */\n\tva_end(ap);\n\treturn (total);\n}"),
+        UL("`va_arg` ne connaît pas le type : **c'est toi** qui le donnes. Dans ft_printf, c'est la lettre après `%` qui le dit.",
+           "`char` et `short` sont **promus en `int`** : `%c` se lit avec `va_arg(ap, int)`.",
+           "Pour faire lire `ap` par une autre fonction, passe **`&ap`** (un `va_list *`).",
+           "`va_copy` sert seulement à relire les arguments deux fois : inutile ici."),
+        H("2. Quel type lire ?"),
+        CODE("%c      int            -> 1 caractère\n%s      char *         -> \"(null)\" si NULL\n%p      void *         -> \"0x\" + hexa, \"(nil)\" si NULL (Linux)\n%d %i   int            -> base 10 signée\n%u      unsigned int   -> base 10\n%x %X   unsigned int   -> base 16 minuscules / majuscules\n%%      (rien)         -> \"%\""),
+        H("3. La valeur de retour"),
+        P("`printf` renvoie le nombre de caractères écrits. Donc **chaque brique renvoie ce qu'elle a écrit** et `ft_printf` additionne."),
+        TIP("Une seule fonction pour tous les nombres non signés : `ft_print_hex(n, upper)` en base 16, et la même idée en base 10. "
+            "La récursion écrit d'abord les chiffres de gauche : pas de tableau, pas de malloc."),
+        H("4. La boucle principale"),
+        CODE("pour chaque caractère du format :\n    si '%' suivi d'une lettre : convertir(lettre, &ap), ajouter le retour\n    sinon                     : écrire le caractère, ajouter 1"),
+        H("5. Makefile et rendu"),
+        UL("`ar rcs libftprintf.a $(OBJS)` crée la bibliothèque ; `libtool` est interdit.",
+           "Règles : `$(NAME) all clean fclean re`. Un 2e `make` ne doit rien recompiler.",
+           "README.md obligatoire (1re ligne en italique avec ton login, sections Description, Instructions, Resources + usage de l'IA)."),
+        WARN("Pièges de soutenance : `%s` avec `NULL`, `%p` avec `NULL`, `%d` avec `INT_MIN`, `%u` et `%x` avec -1, `%c` avec 0 (le retour compte l'octet nul)."),
+        TRY("Que renvoie `ft_printf(\"%d%%\", -5)` ?", "**3** : `-5` (2 caractères) puis `%` (1 caractère)."),
+        TRY("Qu'affiche `printf(\"%x\", -1)` ?", "`ffffffff` : -1 lu en `unsigned int` vaut 4294967295 = `0xffffffff`."),
+        TRY("Modif possible en soutenance : ajouter `%b` (binaire). Comment ?",
+            "Une ligne dans l'aiguillage : `if (c == 'b') return (ft_print_base(va_arg(*ap, unsigned int), \"01\"));` (ou une brique `ft_print_bin` sur le modèle de `ft_print_hex`)."),
+        RECAP("`va_start` / `va_arg(ap, TYPE)` / `va_end`, et `&ap` pour les helpers.",
+              "`%c` se lit en `int`, `%u %x %X` en `unsigned int`, `%p` en `void *`.",
+              "Chaque brique renvoie ce qu'elle écrit ; `ft_printf` renvoie la somme.",
+              "`(null)` pour `%s` NULL, `(nil)` pour `%p` NULL (Linux).")],
+       [q("Avec quel type lit-on l'argument de %c ?", ["char", "int", "unsigned char", "char *"], 1, "Dans une fonction variadique, un char est promu en int : va_arg(ap, int)."),
+        q("Que renvoie ft_printf(\"ab%s\", \"cd\") ?", ["2", "4", "5", "0"], 1, "a, b, puis c, d : 4 caractères."),
+        q("printf(\"%u\", -1) affiche…", ["-1", "4294967295", "0", "rien"], 1, "-1 lu en unsigned int vaut UINT_MAX = 4294967295."),
+        q("Sous Linux, printf(\"%p\", NULL) affiche…", ["0x0", "(nil)", "(null)", "0"], 1, "La glibc affiche (nil). Sur Mac, c'est 0x0."),
+        q("Pour qu'un helper lise les mêmes arguments que ft_printf, on lui passe…", ["ap", "&ap", "format", "va_copy(ap)"], 1, "On passe l'adresse (va_list *) : tous avancent sur la même liste.")],
+       ["ft_print_char", "ft_print_str", "ft_print_nbr", "ft_print_unsigned", "ft_print_hex", "ft_print_ptr", "ft_printf"])
+
 # --------------------------------------------------------------------------- parcours : ordre, niveaux, durees
 ORDER = ["compile", "memory", "ascii", "strings", "types", "pointers", "search", "memmove", "lcpy", "malloc",
-         "conv", "split", "recursion", "fd", "funcptr", "lists", "norm", "debug"]
+         "conv", "split", "recursion", "fd", "funcptr", "lists", "norm", "debug", "printf"]
 _META = {"compile": ("Débutant", 10), "memory": ("Débutant", 12), "conv": ("Intermédiaire", 12),
-         "recursion": ("Intermédiaire", 12), "debug": ("Intermédiaire", 12)}
+         "recursion": ("Intermédiaire", 12), "debug": ("Intermédiaire", 12), "printf": ("Intermédiaire", 15)}
 LESSONS_BY_ID.update({l["id"]: l for l in LESSONS})     # lesson() n'enregistre que dans LESSONS
 for _id, (_lv, _min) in _META.items():
     LESSONS_BY_ID[_id]["level"] = _lv

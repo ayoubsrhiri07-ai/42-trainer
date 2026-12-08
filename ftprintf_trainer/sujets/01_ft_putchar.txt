@@ -1,0 +1,11 @@
+Exercice  : ft_putchar
+Fichier   : rendu/01_ft_putchar/ft_putchar.c
+Autorisé  : write
+
+Écris :   int ft_putchar(char c);
+
+Affiche le caractère c sur la sortie standard.
+Retourne le nombre de caractères écrits (1), ou -1 si write échoue.
+
+Pourquoi : dans ft_printf, CHAQUE fonction doit retourner combien elle a
+écrit, pour que ft_printf puisse retourner le total.

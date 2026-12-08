@@ -144,7 +144,7 @@ def starter_code(ex, cfg):
     else:
         decl = ex["proto"]
     hdr = make_header(ex["file"], cfg.get("login", "login"), cfg.get("email", "login@student.42.fr"))
-    return hdr + '#include "libft.h"\n\n' + decl + "\n{\n\t\n}\n"
+    return hdr + ex.get("includes", '#include "libft.h"\n') + "\n" + decl + "\n{\n\t\n}\n"
 
 
 def normalize_code(code, ex, cfg):
@@ -266,7 +266,8 @@ def build_runtime(gcc, env):
     (liste d'objets ref, trace.o, erreur ou None)."""
     os.makedirs(os.path.join(BUILD, "ref"), exist_ok=True)
     trace_h = os.path.join(RUNTIME, "trace.h")
-    h_time = max(os.path.getmtime(trace_h), os.path.getmtime(os.path.join(REF_DIR, "libft.h")))
+    h_time = max(os.path.getmtime(os.path.join(REF_DIR, h)) for h in ("libft.h", "ft_printf.h"))
+    h_time = max(h_time, os.path.getmtime(trace_h))
     jobs = []
     trace_o = os.path.join(BUILD, "trace.o")
     src = os.path.join(RUNTIME, "trace.c")
@@ -411,7 +412,10 @@ def grade(ex, code, cfg, check_norm=True):
             res["fatal"] = "Erreur interne dans les tests de cet exercice : " + out[:500]
             return res
         exe = os.path.join(work, "test.exe" if IS_WIN else "test")
-        link = [gcc, tobj, sobj, trace_o] + [o for n, o in sorted(objs.items()) if n != target] + ["-o", exe]
+        # allow-multiple-definition : un helper de l'eleve (ex. ft_print_char dans ft_printf.c)
+        # ne doit pas entrer en conflit avec la solution de reference ; sobj passe avant, il gagne.
+        link = ([gcc, tobj, sobj, trace_o] + [o for n, o in sorted(objs.items()) if n != target]
+                + ["-Wl,--allow-multiple-definition", "-o", exe])
         for _try in range(4):  # Windows : l'antivirus verrouille parfois collect2.exe un instant
             rc, out = _run_quiet_env(link, env)
             if rc == 0 or "CreateProcess" not in out:

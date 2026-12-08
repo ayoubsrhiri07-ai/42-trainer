@@ -1,0 +1,15 @@
+Exercice  : ft_putptr
+Fichier   : rendu/05_ft_putptr/ft_putptr.c
+Autorisé  : write
+
+Écris :   int ft_putptr(void *p);
+
+Affiche l'adresse comme printf("%p") : "0x" puis l'adresse en hexa minuscule.
+Si p vaut NULL : affiche "(nil)" (comportement Linux, celui de la moulinette).
+Retourne le nombre de caractères écrits.
+
+Exemples :
+  ft_putptr((void *)255) -> "0xff",  retourne 4
+  ft_putptr(NULL)        -> "(nil)", retourne 5
+
+Astuce : (unsigned long)p puis ta ft_putnbr_base de l'exo 04.

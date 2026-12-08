@@ -5,7 +5,7 @@ _NAME_RE = re.compile(r"(ft_\w+)\(")
 
 
 def ex(proto, level, summary, details, examples, tests, allowed=(), hints=(), notes=(),
-       part=1, xp=None, timeout=5, title=None):
+       part=1, xp=None, timeout=5, title=None, includes=None):
     """Construit la fiche d'un exercice.
 
     proto    : prototype exact, ex. "char *ft_strchr(const char *s, int c)"
@@ -30,4 +30,5 @@ def ex(proto, level, summary, details, examples, tests, allowed=(), hints=(), no
         "hints": list(hints),
         "tests": tests,
         "timeout": timeout,
+        **({"includes": includes} if includes else {}),
     }

@@ -88,7 +88,7 @@ function viewHome() {
   const chart = S.history.map((x) => `<div class="${x.xp ? "" : "zero"}" style="height:${x.xp ? Math.max(8, 100 * x.xp / max) : 4}%" title="${x.date} : ${x.xp} XP, ${x.solved} exo(s)"></div>`).join("");
   const labels = S.history.map((x) => `<span>${x.date.slice(8)}</span>`).join("");
   const bars = (obj, name) => Object.keys(obj).sort().map((k) => { const v = obj[k]; const p = v.total ? 100 * v.solved / v.total : 0;
-    return `<div class="row"><span style="width:90px">${name} ${k}</span><div class="bar sp"><i style="width:${p}%"></i></div><span class="muted">${v.solved}/${v.total}</span></div>`; }).join("");
+    return `<div class="row"><span style="width:90px">${name === "Partie" && k === "4" ? "ft_printf" : name + " " + k}</span><div class="bar sp"><i style="width:${p}%"></i></div><span class="muted">${v.solved}/${v.total}</span></div>`; }).join("");
   const rec = S.recommended;
   const log = S.log.length ? S.log.map((x) => `<div class="row"><span>✅ ${esc(x.id)}</span><span class="sp"></span><span class="ok-t">+${x.xp} XP</span></div>`).join("") : '<div class="muted">Rien pour l\'instant : valide ton premier exercice !</div>';
   $("#main").innerHTML = `
@@ -134,17 +134,17 @@ async function viewExercises() {
   const draw = () => {
     const f = exFilter;
     const shown = list.filter((e) => f === "all" || (f === "todo" && e.status !== "solved") || (f === "solved" && e.status === "solved") ||
-      (f === "p1" && e.part === 1) || (f === "p2" && e.part === 2) || (f === "p3" && e.part === 3) || (f.startsWith("l") && e.level === +f.slice(1)));
-    const chips = [["all", "Tous"], ["todo", "À faire"], ["solved", "Validés"], ["p1", "Partie 1"], ["p2", "Partie 2"], ["p3", "Partie 3 · listes"], ["l1", "Niveau 1"], ["l2", "Niveau 2"], ["l3", "Niveau 3"], ["l4", "Niveau 4"]]
+      (f === "p1" && e.part === 1) || (f === "p2" && e.part === 2) || (f === "p3" && e.part === 3) || (f === "p4" && e.part === 4) || (f.startsWith("l") && e.level === +f.slice(1)));
+    const chips = [["all", "Tous"], ["todo", "À faire"], ["solved", "Validés"], ["p1", "Partie 1"], ["p2", "Partie 2"], ["p3", "Partie 3 · listes"], ["p4", "ft_printf"], ["l1", "Niveau 1"], ["l2", "Niveau 2"], ["l3", "Niveau 3"], ["l4", "Niveau 4"]]
       .map(([k, n]) => `<button class="chip ${f === k ? "on" : ""}" data-f="${k}">${n}</button>`).join("");
-    $("#main").innerHTML = `<h1>Exercices <span class="muted" style="font-size:1rem">libft</span></h1>
+    $("#main").innerHTML = `<h1>Exercices <span class="muted" style="font-size:1rem">libft · ft_printf</span></h1>
       <div class="filters">${chips}</div>
       <div class="grid g3">${shown.map((e) => `
         <div class="card ex ${e.status}" data-go="${e.id}">
           <div class="row"><b>${esc(e.title)}</b><span class="sp"></span>${e.status === "solved" ? '<span class="pill ok">✅ validé</span>' : e.status === "tried" ? '<span class="pill tried">essayé</span>' : ""}</div>
           <div class="muted">${esc(e.summary)}</div>
           <div class="pr">${esc(e.proto)}</div>
-          <div class="row"><span class="pill lvl">${stars(e.level)}</span><span class="pill">Partie ${e.part}</span><span class="pill">${e.xp} XP</span></div>
+          <div class="row"><span class="pill lvl">${stars(e.level)}</span><span class="pill">${e.part === 4 ? "ft_printf" : "Partie " + e.part}</span><span class="pill">${e.xp} XP</span></div>
         </div>`).join("") || '<div class="muted">Aucun exercice ici.</div>'}</div>${FOOT}`;
     document.querySelectorAll(".chip").forEach((b) => b.onclick = () => { exFilter = b.dataset.f; draw(); });
     document.querySelectorAll("[data-go]").forEach((c) => c.onclick = () => { location.hash = "#/exercise/" + c.dataset.go; });

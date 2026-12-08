@@ -462,6 +462,8 @@ fn("ft_lstmap", "Crée une **nouvelle liste** dont chaque contenu est `f(contenu
    cases=["Liste vide → `NULL`.", "`[1, 2, 3]` avec `f = double` → `[2, 4, 6]` (nouveaux noeuds).", "Un `malloc` qui échoue en route → `NULL`, sans fuite."],
    pitfalls=["Oublier `del(content)` quand `ft_lstnew` échoue : fuite du contenu produit par `f`.", "Modifier la liste d'origine."])
 
+from . import func_printf  # noqa: E402,F401  (partie 4 : ft_printf)
+
 FUNCS_BY_ID = {f["id"]: f for f in FUNCS}
 
 # Explications approfondies (« pourquoi on ecrit ca ») : 4e element de chaque ligne du walk
