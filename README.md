@@ -12,9 +12,11 @@ et un cours « fonction par fonction » pour chacun. Les tests vérifient ce qui
 comme la moulinette (`(null)` et `(nil)` façon Linux). Filtre **ft_printf** dans la liste des exercices.
 
 ## Lancer
-Double-clique sur **`Lancer 42 Trainer.bat`**. Une fenêtre noire s'ouvre (le serveur) et ton
-navigateur affiche l'appli sur `http://localhost:4242`. Ferme la fenêtre noire pour arrêter.
-Un deuxième double-clic ne fait rien de mal : il rouvre simplement la page.
+Double-clique sur **`Lancer 42 Trainer.bat`** : un écran de chargement, puis l'appli s'ouvre dans sa propre
+fenêtre (Chrome ou Edge, sans onglets). **Ferme la fenêtre pour tout arrêter.** Le lanceur est `app.pyw`.
+Sans Chrome ni Edge, l'appli s'ouvre dans ton navigateur habituel.
+
+Pour l'ancien mode (fenêtre noire + navigateur) : `python server.py`.
 
 Prérequis (déjà installés sur ce PC) : Python 3, gcc (WinLibs), norminette (`pip install norminette`).
 Si `gcc` ou `norminette` sont introuvables, la page **Réglages** le dit.
@@ -45,6 +47,7 @@ Si `gcc` ou `norminette` sont introuvables, la page **Réglages** le dit.
 
 ## Fichiers
 ```
+app.pyw          lanceur : écran de chargement + fenêtre de l'appli
 server.py        serveur local (127.0.0.1 uniquement)
 engine.py        la moulinette (norminette, gcc, tests, limites de temps/sortie)
 game.py          XP, niveaux, série, succès, examen

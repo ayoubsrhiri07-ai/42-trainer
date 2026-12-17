@@ -13,5 +13,10 @@ if not defined PY (
   pause
   exit /b 1
 )
+rem Sans argument : ecran de chargement puis fenetre de l'appli. Avec arguments : serveur dans cette fenetre.
+if "%~1"=="" if exist "%PY:python.exe=pythonw.exe%" (
+  start "" "%PY:python.exe=pythonw.exe%" app.pyw
+  exit /b 0
+)
 "%PY%" server.py %*
 if errorlevel 1 pause

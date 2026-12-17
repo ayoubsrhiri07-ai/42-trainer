@@ -2,6 +2,7 @@
 
     python server.py            demarre et ouvre le navigateur
     python server.py --no-open  demarre sans ouvrir le navigateur
+    app.pyw                     demarre comme un jeu : chargement puis fenetre sans onglets
 """
 import json
 import mimetypes
@@ -446,23 +447,29 @@ def already_running(port):
         return False
 
 
-def main():
-    open_browser = "--no-open" not in sys.argv
+def bind(handler=Handler):
+    """(serveur, port) ; (None, port) si l'appli tourne deja ; (None, None) si aucun port libre."""
     engine.disable_crash_dialogs()
-    engine.cleanup_runs(0)
-    httpd, port = None, None
     for p in PORTS:
         if already_running(p):
-            print("42 Trainer tourne deja : http://localhost:%d" % p)
-            if open_browser:
-                webbrowser.open("http://localhost:%d" % p)
-            return 0
+            return None, p
         try:
-            httpd = ThreadingHTTPServer(("127.0.0.1", p), Handler)
-            port = p
-            break
+            httpd = ThreadingHTTPServer(("127.0.0.1", p), handler)
         except OSError:
             continue
+        engine.cleanup_runs(0)
+        return httpd, p
+    return None, None
+
+
+def main():
+    open_browser = "--no-open" not in sys.argv
+    httpd, port = bind()
+    if port and not httpd:
+        print("42 Trainer tourne deja : http://localhost:%d" % port)
+        if open_browser:
+            webbrowser.open("http://localhost:%d" % port)
+        return 0
     if not httpd:
         print("Aucun port libre entre %d et %d." % (PORTS[0], PORTS[-1]))
         return 1

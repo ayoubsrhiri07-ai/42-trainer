@@ -47,6 +47,9 @@ def main():
     httpd = ThreadingHTTPServer(("127.0.0.1", PORT), server.Handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     try:
+        # 0. lancement : une appli deja ouverte est reutilisee, pas doublee
+        server.PORTS = [PORT]
+        check("appli deja lancee : pas de 2e serveur", server.bind() == (None, PORT))
         # 1. XP de premiere validation + revision
         c, r = call("run", {"id": "ft_isalpha", "code": ref("ft_isalpha")})
         x = r.get("xp", {})
