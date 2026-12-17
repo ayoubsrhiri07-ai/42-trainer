@@ -461,11 +461,58 @@ lesson("printf", "🖨️", "ft_printf : fonctions variadiques et conversions",
         q("Pour qu'un helper lise les mêmes arguments que ft_printf, on lui passe…", ["ap", "&ap", "format", "va_copy(ap)"], 1, "On passe l'adresse (va_list *) : tous avancent sur la même liste.")],
        ["ft_print_char", "ft_print_str", "ft_print_nbr", "ft_print_unsigned", "ft_print_hex", "ft_print_ptr", "ft_printf"])
 
+lesson("testprintf", "🧪", "Tester ft_printf comme la moulinette",
+       "Ton code est écrit : norme, comparaison avec le vrai printf, Linux, testeurs 42 et Valgrind avant de rendre.",
+       [P("La moulinette regarde **deux choses** : la **norme** (une seule faute = 0) et le **code**, compilé et testé **sous Linux**, avec des cas limites. "
+          "Tu peux vérifier presque tout chez toi, dans cet ordre."),
+        H("1. La norme et la compilation"),
+        CODE("norminette *.c *.h\nmake          # -Wall -Wextra -Werror : aucun avertissement\nmake          # 2e fois : \"Nothing to be done for 'all'.\""),
+        P("Si le 2e `make` recompile quelque chose, ton Makefile **relink** : c'est une faute."),
+        H("2. Comparer avec le vrai printf"),
+        P("Le meilleur corrigé, c'est `printf` lui-même. Compare **le texte** et **la valeur de retour** :"),
+        CODE("#include <stdio.h>\n#include <limits.h>\n#include \"ft_printf.h\"\n\nint\tmain(void)\n{\n\tint\ta;\n\tint\tb;\n\n\ta = printf(\"[%d|%x|%s]\\n\", INT_MIN, 255, \"42\");\n\tfflush(stdout);\n\tb = ft_printf(\"[%d|%x|%s]\\n\", INT_MIN, 255, \"42\");\n\tprintf(\"retours : %d / %d\\n\", a, b);\n\treturn (a != b);\n}"),
+        CODE("cc -I. test.c libftprintf.a -o test && ./test"),
+        WARN("N'oublie pas `fflush(stdout)` : `printf` garde son texte dans un **buffer**, alors que ton `ft_printf` écrit tout de suite avec `write`. Sans lui, les lignes peuvent sortir dans le désordre."),
+        TIP("Avec `-Werror`, gcc refuse certains tests volontairement bizarres (`printf(\"\")`, par exemple). Pour le **fichier de test seulement**, ajoute `-Wno-format -Wno-format-zero-length`. Jamais dans le Makefile rendu."),
+        H("3. Les cas à ne pas oublier"),
+        CODE("%c      0 (l'octet nul compte dans le retour), 127\n%s      \"\" et NULL\n%d %i   0, -42, INT_MAX, INT_MIN\n%u      0, UINT_MAX, -1\n%x %X   0, 255, UINT_MAX, INT_MIN\n%p      une adresse, NULL\n%%      seul, puis collé à d'autres conversions\n\"\"      format vide : retour 0"),
+        H("4. Windows n'est pas Linux"),
+        UL("`%p` : le `printf` de Windows écrit les adresses autrement. Sous Linux : `0x...` et `(nil)`. C'est Linux qui compte.",
+           "`unsigned long` fait **32 bits** sous Windows et **64 bits** sous Linux : `(void *)ULONG_MAX` donne `0xffffffff` d'un côté, `0xffffffffffffffff` de l'autre. Pour une adresse, `unsigned long long` est assez grand partout.",
+           "Les testeurs 42 et Valgrind ne tournent pas sous Windows : il faut Linux."),
+        P("**WSL** ajoute Ubuntu à Windows comme une appli de plus. Dans un **Terminal (admin)**, tape la commande, puis **redémarre le PC** :"),
+        CODE("wsl --install"),
+        P("Ensuite ouvre Ubuntu : tes fichiers Windows sont sous `/mnt/c/Users/...`. Installe les outils :"),
+        CODE("sudo apt update\nsudo apt install build-essential clang valgrind git"),
+        H("5. Les testeurs 42"),
+        UL("**Tripouille (printfTester)** : compare avec le vrai `printf`, conversion par conversion, et lance Valgrind.",
+           "**francinette** : regroupe plusieurs testeurs, dont celui de Tripouille. Plus longue à installer. Lance-la dans un vrai terminal."),
+        CODE("cd ft_printf                # ton projet\ngit clone https://github.com/Tripouille/printfTester.git\ncd printfTester\nmake m                      # toute la partie obligatoire\nmake p                      # seulement %p\nmake d 12                   # seulement le test 12 de %d"),
+        WARN("Ne rends pas le dossier du testeur : supprime-le, ou vérifie `git status` avant ton commit."),
+        H("6. Valgrind"),
+        CODE("valgrind --leak-check=full ./test"),
+        P("Tu veux lire `All heap blocks were freed -- no leaks are possible`. Cherche aussi les `Invalid read` : une lecture hors limites ne plante pas toujours, mais Valgrind la voit."),
+        TRY("Ton `ft_printf` n'a aucun `malloc`, mais Valgrind affiche `1 allocs, 1 frees` sur ton test. Pourquoi ?",
+            "C'est le **buffer du vrai `printf`** appelé dans le test, pas ton code. 1 alloué, 1 libéré : aucune fuite."),
+        TRY("Le texte est identique, mais le test affiche `retours : 20 / 19`. Où chercher ?",
+            "Une de tes briques écrit bien, mais **compte mal** : souvent le signe `-` oublié dans le retour de `%d`, ou le `0x` dans celui de `%p`."),
+        RECAP("Ordre : norminette, `make` deux fois, comparaison avec `printf`, testeur 42 et Valgrind sous Linux.",
+              "Compare le texte **et** la valeur de retour.",
+              "`fflush(stdout)` entre `printf` et `ft_printf`.",
+              "Un testeur tout vert est très bon signe, **pas une garantie** : la moulinette a ses propres tests.")],
+       [q("Que faut-il comparer avec le vrai printf ?", ["le texte seulement", "la valeur de retour seulement", "le texte et la valeur de retour"], 2, "Un affichage juste avec un mauvais retour est compté faux."),
+        q("Pourquoi appeler fflush(stdout) entre printf et ft_printf ?", ["printf a un buffer, write non", "pour éviter une fuite", "pour remettre le retour à 0"], 0, "Sans fflush, le texte de printf peut sortir après celui de ft_printf."),
+        q("Le 2e make recompile tout. C'est…", ["normal", "un relink, donc une faute", "un problème de Valgrind"], 1, "Rien n'a changé : make doit répondre Nothing to be done."),
+        q("Quelle taille fait unsigned long ?", ["32 bits partout", "64 bits partout", "32 bits sous Windows, 64 bits sous Linux"], 2, "D'où l'intérêt de unsigned long long pour les adresses."),
+        q("Le testeur Tripouille est tout vert. Tu en conclus…", ["100 garanti", "très bon signe, pas une garantie", "norminette est inutile"], 1, "La moulinette a ses propres tests, et la norme se vérifie à part.")],
+       ["ft_print_ptr", "ft_printf"])
+
 # --------------------------------------------------------------------------- parcours : ordre, niveaux, durees
 ORDER = ["compile", "memory", "ascii", "strings", "types", "pointers", "search", "memmove", "lcpy", "malloc",
-         "conv", "split", "recursion", "fd", "funcptr", "lists", "norm", "debug", "printf"]
+         "conv", "split", "recursion", "fd", "funcptr", "lists", "norm", "debug", "printf", "testprintf"]
 _META = {"compile": ("Débutant", 10), "memory": ("Débutant", 12), "conv": ("Intermédiaire", 12),
-         "recursion": ("Intermédiaire", 12), "debug": ("Intermédiaire", 12), "printf": ("Intermédiaire", 15)}
+         "recursion": ("Intermédiaire", 12), "debug": ("Intermédiaire", 12), "printf": ("Intermédiaire", 15),
+         "testprintf": ("Intermédiaire", 12)}
 LESSONS_BY_ID.update({l["id"]: l for l in LESSONS})     # lesson() n'enregistre que dans LESSONS
 for _id, (_lv, _min) in _META.items():
     LESSONS_BY_ID[_id]["level"] = _lv

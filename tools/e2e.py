@@ -140,8 +140,8 @@ def main():
         # 6c. cours et quiz
         from catalog import LESSONS
         c, lst = call("lessons")
-        check("19 cours listes (dont listes chainees, Makefile, memoire, debug, ft_printf)", c == 200 and len(lst) == len(LESSONS) >= 19
-              and {"lists", "compile", "memory", "conv", "recursion", "debug", "printf"} <= {l["id"] for l in lst}, len(lst))
+        check("20 cours listes (dont listes chainees, Makefile, memoire, debug, ft_printf et ses tests)", c == 200 and len(lst) == len(LESSONS) >= 20
+              and {"lists", "compile", "memory", "conv", "recursion", "debug", "printf", "testprintf"} <= {l["id"] for l in lst}, len(lst))
         check("tous les cours ont un niveau et une duree", all(l.get("level") and l.get("time") for l in lst), [l["id"] for l in lst if not l.get("level")])
         parts = {}
         for e in server.EXERCISES:
