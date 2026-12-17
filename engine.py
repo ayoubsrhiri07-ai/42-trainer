@@ -134,7 +134,7 @@ def make_header(filename, login, email):
     return "\n".join(lines) + "\n\n"
 
 
-_PROTO_RE = re.compile(r"^(?P<t>[\w\s]+?)\s*(?P<s>\**)(?P<n>ft_\w+)\((?P<a>.*)\)$")
+_PROTO_RE = re.compile(r"^(?P<t>[\w\s]+?)\s*(?P<s>\**)(?P<n>[A-Za-z_]\w*)\((?P<a>.*)\)$")
 
 
 def starter_code(ex, cfg):
@@ -170,7 +170,7 @@ atoi atol atoll atof itoa memset memcpy memmove memchr memcmp bzero calloc reall
 printf fprintf sprintf snprintf dprintf vprintf puts putchar fputs fputc putc scanf sscanf fscanf
 gets fgets getchar getc fopen fclose fread fwrite fflush toupper tolower isalpha isdigit isalnum
 isascii isprint isspace isupper islower ispunct iscntrl isgraph isxdigit abs labs llabs exit atexit
-qsort bsearch rand srand system getenv write read open close perror sleep usleep
+qsort bsearch rand srand system getenv write read open close perror sleep usleep lseek pread
 """.split())
 
 
@@ -208,6 +208,47 @@ def check_forbidden(code, allowed):
         name = m.group(1)
         if name in LIBC_NAMES and name not in allowed and name not in found:
             found.append(name)
+    return found
+
+
+def check_libft(code):
+    """Appels a des fonctions ft_* qui ne sont pas definies dans le fichier (libft interdite)."""
+    body = _strip_c(code)
+    defined = set(re.findall(r"\b(ft_\w+)\s*\([^;{]*\)\s*\{", body))
+    found = []
+    for name in re.findall(r"\b(ft_\w+)\s*\(", body):
+        if name not in defined and name not in found:
+            found.append(name)
+    return found
+
+
+def check_globals(code):
+    """Variables declarees hors de toute fonction (interdites dans get_next_line).
+    Analyse simple du niveau 0 : une declaration sans parenthese (donc ni prototype ni
+    fonction), qui n'est ni un typedef ni une simple definition de struct/union/enum."""
+    body = "\n".join(l for l in _strip_c(code).split("\n") if not l.lstrip().startswith("#"))
+    found, depth, cur = [], 0, []
+    for ch in body:
+        if ch == "{":
+            depth += 1
+            if depth == 1 and "(" in "".join(cur):
+                cur = None                      # corps de fonction : on l'ignore
+        elif ch == "}":
+            depth -= 1
+            if depth == 0 and cur is None:
+                cur = []
+        elif depth == 0 and cur is not None:
+            if ch == ";":
+                raw = "".join(cur).split("=")[0]
+                words = re.findall(r"[A-Za-z_]\w*", raw)
+                cur = []
+                if not words or "(" in raw or words[0] == "typedef":
+                    continue
+                if words[0] in ("struct", "union", "enum") and len(words) <= 2:
+                    continue
+                found.append(words[-1])
+            else:
+                cur.append(ch)
     return found
 
 
@@ -266,7 +307,7 @@ def build_runtime(gcc, env):
     (liste d'objets ref, trace.o, erreur ou None)."""
     os.makedirs(os.path.join(BUILD, "ref"), exist_ok=True)
     trace_h = os.path.join(RUNTIME, "trace.h")
-    h_time = max(os.path.getmtime(os.path.join(REF_DIR, h)) for h in ("libft.h", "ft_printf.h"))
+    h_time = max(os.path.getmtime(h) for h in glob.glob(os.path.join(REF_DIR, "*.h")))
     h_time = max(h_time, os.path.getmtime(trace_h))
     jobs = []
     trace_o = os.path.join(BUILD, "trace.o")
@@ -274,7 +315,7 @@ def build_runtime(gcc, env):
     if not os.path.isfile(trace_o) or os.path.getmtime(trace_o) < os.path.getmtime(src):
         jobs.append((trace_o, [gcc, "-w", "-c", src, "-o", trace_o] + _cflags_runtime()))
     objs = {}
-    for c in sorted(glob.glob(os.path.join(REF_DIR, "ft_*.c"))):
+    for c in sorted(glob.glob(os.path.join(REF_DIR, "*.c"))):
         name = os.path.splitext(os.path.basename(c))[0]
         o = os.path.join(BUILD, "ref", name + ".o")
         objs[name] = o
@@ -366,7 +407,10 @@ def grade(ex, code, cfg, check_norm=True):
 
         # 1. fonctions interdites (rapide, avant tout)
         bad = check_forbidden(code, ex.get("allowed", []))
-        res["steps"]["forbidden"] = {"ok": not bad, "functions": bad}
+        if ex.get("no_libft"):
+            bad += [n + " (libft interdite)" for n in check_libft(code)]
+        glob_vars = check_globals(code) if ex.get("no_globals") else []
+        res["steps"]["forbidden"] = {"ok": not bad and not glob_vars, "functions": bad, "globals": glob_vars}
 
         # 2. norminette (lancee en parallele : elle est lente, ~4 s)
         norm_box = {}
@@ -390,19 +434,7 @@ def grade(ex, code, cfg, check_norm=True):
         if err:
             res["fatal"] = err
             return res
-        sobj = os.path.join(work, target + ".o")
-        # libft.h est inclus de force : un prototype different de celui de la libft
-        # (ex. `int ft_strlen(char *)`) devient une erreur de compilation visible.
-        rc, out = _run_quiet_env([gcc, "-Wall", "-Wextra", "-Werror", "-include",
-                                  os.path.join(RUNTIME, "trace.h"), "-include", "libft.h",
-                                  "-c", src, "-o", sobj]
-                                 + _cflags_runtime(), env)
-        out = out.replace(work + os.sep, "").replace(work, "")
-        res["steps"]["compile"] = {"ok": rc == 0, "output": out[:3000]}
-        if rc != 0:
-            return _done()
-
-        # 4. tests
+        # 4. tests (le fichier de test ne depend pas des variantes : compile une fois)
         tsrc = os.path.join(work, "test.c")
         with open(tsrc, "w", encoding="utf-8", newline="\n") as f:
             f.write('#include "harness.h"\n' + ex["tests"])
@@ -411,35 +443,67 @@ def grade(ex, code, cfg, check_norm=True):
         if rc != 0:
             res["fatal"] = "Erreur interne dans les tests de cet exercice : " + out[:500]
             return res
-        exe = os.path.join(work, "test.exe" if IS_WIN else "test")
-        # allow-multiple-definition : un helper de l'eleve (ex. ft_print_char dans ft_printf.c)
-        # ne doit pas entrer en conflit avec la solution de reference ; sobj passe avant, il gagne.
-        link = ([gcc, tobj, sobj, trace_o] + [o for n, o in sorted(objs.items()) if n != target]
-                + ["-Wl,--allow-multiple-definition", "-o", exe])
-        for _try in range(4):  # Windows : l'antivirus verrouille parfois collect2.exe un instant
-            rc, out = _run_quiet_env(link, env)
-            if rc == 0 or "CreateProcess" not in out:
+
+        # variantes : get_next_line est compile et teste avec plusieurs BUFFER_SIZE
+        variants = ex.get("variants") or [("", [])]
+        all_tests = None
+        for label, flags in variants:
+            pre = ("[%s] " % label) if label else ""
+            sobj = os.path.join(work, target + ".o")
+            # libft.h est inclus de force : un prototype different de celui de la libft
+            # (ex. `int ft_strlen(char *)`) devient une erreur de compilation visible.
+            rc, out = _run_quiet_env([gcc, "-Wall", "-Wextra", "-Werror"] + list(flags)
+                                     + ["-include", os.path.join(RUNTIME, "trace.h"), "-include", "libft.h",
+                                        "-c", src, "-o", sobj] + _cflags_runtime(), env)
+            out = out.replace(work + os.sep, "").replace(work, "")
+            res["steps"]["compile"] = {"ok": rc == 0, "output": ((pre + "\n") if pre and rc else "") + out[:3000]}
+            if rc != 0:
+                return _done()
+            exe = os.path.join(work, "test.exe" if IS_WIN else "test")
+            # allow-multiple-definition : un helper de l'eleve (ex. ft_print_char dans ft_printf.c)
+            # ne doit pas entrer en conflit avec la solution de reference ; sobj passe avant, il gagne.
+            link = ([gcc, tobj, sobj, trace_o] + [o for n, o in sorted(objs.items()) if n != target]
+                    + ["-Wl,--allow-multiple-definition", "-o", exe])
+            for _try in range(4):  # Windows : l'antivirus verrouille parfois collect2.exe un instant
+                rc, out = _run_quiet_env(link, env)
+                if rc == 0 or "CreateProcess" not in out:
+                    break
+                time.sleep(0.6)
+            if rc != 0:
+                msg = out.replace(work + os.sep, "")
+                res["steps"]["compile"] = {"ok": False, "output": pre + "Erreur d'edition de liens :\n" + msg[:2000]}
+                return _done()
+            launch_err = None
+            for _try in range(6):  # l'antivirus peut verrouiller un .exe tout neuf quelques instants
+                try:
+                    rc, out, timed_out, flood = run_limited([exe], ex.get("timeout", 5), cwd=work, env=env)
+                    launch_err = None
+                    break
+                except OSError as e:
+                    launch_err = e
+                    time.sleep(0.7)
+            if launch_err:
+                res["fatal"] = ("Impossible de lancer le programme de test (%s). "
+                                "Reessaie dans quelques secondes (un antivirus ou un autre programme "
+                                "bloque peut-etre le fichier)." % launch_err)
+                return res
+            t = parse_tests(out, rc, timed_out, flood)
+            for c in t["cases"]:
+                c["desc"] = pre + c["desc"]
+            if t["problem"]:
+                t["problem"] = pre + t["problem"]
+            if all_tests is None:
+                all_tests = t
+            else:
+                all_tests["cases"] += t["cases"]
+                all_tests["passed"] += t["passed"]
+                all_tests["total"] += t["total"]
+                all_tests["ok"] = all_tests["ok"] and t["ok"]
+                all_tests["problem"] = all_tests["problem"] or t["problem"]
+            if timed_out or flood:      # inutile d'attendre encore le timeout sur les autres variantes
                 break
-            time.sleep(0.6)
-        if rc != 0:
-            msg = out.replace(work + os.sep, "")
-            res["steps"]["compile"] = {"ok": False, "output": "Erreur d'edition de liens :\n" + msg[:2000]}
-            return _done()
-        launch_err = None
-        for _try in range(6):  # l'antivirus peut verrouiller un .exe tout neuf quelques instants
-            try:
-                rc, out, timed_out, flood = run_limited([exe], ex.get("timeout", 5), cwd=work, env=env)
-                launch_err = None
-                break
-            except OSError as e:
-                launch_err = e
-                time.sleep(0.7)
-        if launch_err:
-            res["fatal"] = ("Impossible de lancer le programme de test (%s). "
-                            "Reessaie dans quelques secondes (un antivirus ou un autre programme "
-                            "bloque peut-etre le fichier)." % launch_err)
-            return res
-        res["steps"]["tests"] = parse_tests(out, rc, timed_out, flood)
+        all_tests["cases"] = all_tests["cases"][:200]
+        res["steps"]["tests"] = all_tests
         return _done()
     finally:
         th = locals().get("norm_thread")

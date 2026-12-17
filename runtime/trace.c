@@ -26,7 +26,10 @@ void	*t_malloc(size_t n)
 		return (NULL);
 	p = malloc(n);
 	if (p)
+	{
 		g_live++;
+		memset(p, 0xA5, n);	/* comme sous Windows : la memoire neuve n'est pas a zero */
+	}
 	return (p);
 }
 

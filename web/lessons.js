@@ -230,15 +230,15 @@ VIZ.split = (el) => {
 };
 
 /* ---------------------------------------------------------------- cours « fonction par fonction » */
-const PART_NAMES = { 1: "Partie 1 · libc", 2: "Partie 2 · en plus", 3: "Partie 3 · listes" };
+const PART_NAMES = { 1: "Partie 1 · libc", 2: "Partie 2 · en plus", 3: "Partie 3 · listes", 4: "ft_printf", 5: "get_next_line" };
 
 async function viewFuncs() {
   const list = await api("funcs");
   const seen = list.filter((f) => f.solved).length;
-  const parts = [1, 2, 3];
+  const parts = [1, 2, 3, 4, 5];
   $("#main").innerHTML = `
     <div class="pagehead"><div><h1>🔬 Fonction par fonction</h1>
-      <p class="muted">Pour chaque fonction de la libft : à quoi elle sert, le code <b>expliqué ligne par ligne</b>, les cas limites, un exemple déroulé à la main et les pièges. ⚠️ Chaque cours montre <b>une solution complète</b> : essaie d'abord l'exercice, ou lis le cours pour comprendre puis refais la fonction de mémoire.</p></div>
+      <p class="muted">Pour chaque fonction de la libft, de ft_printf et de get_next_line : à quoi elle sert, le code <b>expliqué ligne par ligne</b>, les cas limites, un exemple déroulé à la main et les pièges. ⚠️ Chaque cours montre <b>une solution complète</b> : essaie d'abord l'exercice, ou lis le cours pour comprendre puis refais la fonction de mémoire.</p></div>
       <div class="chipstat"><b>${seen}/${list.length}</b><span>fonctions validées</span></div></div>
     ${parts.map((p) => {
       const fs = list.filter((f) => f.part === p);

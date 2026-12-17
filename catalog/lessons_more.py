@@ -507,12 +507,67 @@ lesson("testprintf", "🧪", "Tester ft_printf comme la moulinette",
         q("Le testeur Tripouille est tout vert. Tu en conclus…", ["100 garanti", "très bon signe, pas une garantie", "norminette est inutile"], 1, "La moulinette a ses propres tests, et la norme se vérifie à part.")],
        ["ft_print_ptr", "ft_printf"])
 
+# --------------------------------------------------------------------------- projet get_next_line
+lesson("gnl", "📜", "get_next_line : variable statique, read et BUFFER_SIZE",
+       "Lire un fd ligne par ligne : ce que garde une variable static, comment read découpe le fichier, l'algorithme de la réserve et le bonus multi-fd.",
+       [H("Le sujet en une phrase"),
+        P("Écrire `char *get_next_line(int fd)` : chaque appel renvoie **la ligne suivante** du fd (avec son `\\n`), "
+          "puis `NULL` quand il n'y a plus rien à lire ou en cas d'erreur. Fichiers : `get_next_line.c`, `get_next_line_utils.c`, `get_next_line.h`. "
+          "Fonctions autorisées : `read`, `malloc`, `free`. **Interdits** : ta libft, `lseek`, les variables globales."),
+        H("1. La variable static"),
+        P("Une variable locale normale est recréée à chaque appel. Une variable locale **`static`** est créée une fois et **garde sa valeur** d'un appel à l'autre :"),
+        CODE("int\tcompteur(void)\n{\n\tstatic int\tn;      /* vaut 0 au départ, une seule fois */\n\n\tn++;\n\treturn (n);\n}\n/* compteur() -> 1, compteur() -> 2, compteur() -> 3 ... */"),
+        UL("Elle n'est visible **que dans la fonction** : ce n'est pas une globale (les globales sont interdites).",
+           "Elle est initialisée à 0 (ou `NULL` pour un pointeur) automatiquement.",
+           "Dans get_next_line, elle garde **la réserve** : ce qui a été lu en trop au dernier appel."),
+        H("2. read découpe le fichier en blocs"),
+        CODE("ssize_t\tn = read(fd, buf, BUFFER_SIZE);\n/* n > 0  : n octets ont été copiés dans buf (pas de '\\0' ajouté !)\n   n == 0 : fin du fichier\n   n == -1: erreur (fd invalide...) */"),
+        P("`read` ne connaît pas les lignes : avec `BUFFER_SIZE = 5` et le fichier `\"ab\\ncdef\\ng\"`, il renvoie `\"ab\\ncd\"`, puis `\"ef\\ng\"`, puis 0. "
+          "Un bloc peut contenir **la fin d'une ligne et le début de la suivante**, d'où la réserve."),
+        TIP("`read` peut lire **moins** que demandé (fin de fichier, tube, clavier). Utilise toujours `n` et termine le tampon par `buf[n] = '\\0'`."),
+        H("3. L'algorithme de la réserve"),
+        CODE("static char *stash;                      /* la réserve, NULL au départ */\n\ntant que stash ne contient pas de '\\n' :\n    n = read(fd, buf, BUFFER_SIZE)\n    si n <= 0 : arrêter (fin ou erreur)\n    stash = stash + buf                  /* gnl_strjoin, libère l'ancienne */\nline  = début de stash jusqu'au '\\n' inclus   /* gnl_get_line */\nstash = ce qui suit le '\\n'                  /* gnl_next_stash, libère l'ancienne */\nrenvoyer line                              /* NULL si stash était vide */"),
+        P("Pourquoi cet algorithme ? Il lit **le moins possible** (le sujet l'exige : on s'arrête au premier `\\n`), "
+          "il ne dépend pas de `BUFFER_SIZE` (1 ou 10 000 000), et chaque morceau de mémoire a un seul propriétaire, ce qui évite les fuites. "
+          "C'est cette justification que le README doit expliquer."),
+        H("4. BUFFER_SIZE"),
+        UL("Fixé à la compilation : `cc -Wall -Wextra -Werror -D BUFFER_SIZE=42 get_next_line.c get_next_line_utils.c`.",
+           "Le projet doit aussi compiler **sans** `-D` : mets une valeur par défaut dans le `.h` avec `#ifndef BUFFER_SIZE` / `# define BUFFER_SIZE 42` / `#endif`.",
+           "Alloue le tampon avec `malloc(BUFFER_SIZE + 1)` : un tableau de 10 Mo sur la pile plante.",
+           "Avec `BUFFER_SIZE = 1`, ça marche mais c'est lent : un appel système par octet."),
+        WARN("Pièges de soutenance : fichier vide, dernière ligne sans `\\n`, lignes vides (`\"\\n\"`), très longue ligne, `BUFFER_SIZE` = 1 et 10000000, "
+             "entrée standard (fd 0), fd invalide (-1), fuites à la fin du fichier (la réserve doit être libérée)."),
+        H("5. Le bonus"),
+        P("Une seule variable `static`, mais plusieurs fd à la fois : un **tableau de réserves** indexé par le fd."),
+        CODE("static char\t*stash[FD_MAX];   /* stash[3] : réserve du fd 3, stash[4] : du fd 4 ... */\n\nif (fd < 0 || fd >= FD_MAX)\n\treturn (NULL);\nstash[fd] = fill_stash(fd, stash[fd]);   /* le reste est identique */"),
+        H("6. Le README"),
+        UL("1re ligne en italique : *This project has been created as part of the 42 curriculum by <login>.*",
+           "Sections **Description**, **Instructions** (comment compiler avec `-D BUFFER_SIZE`), **Resources** (+ comment l'IA a été utilisée).",
+           "**Obligatoire pour ce projet** : expliquer et justifier l'algorithme choisi (la réserve statique, pourquoi on lit le moins possible)."),
+        TRY("Fichier `\"ab\\ncd\"`, `BUFFER_SIZE = 10`. Combien d'appels à `read` pour obtenir les deux lignes ?",
+            "**2** : le 1er `read` renvoie `\"ab\\ncd\"` (5 octets) ; la 1re ligne sort, `\"cd\"` reste dans la réserve. Au 2e appel, pas de `\\n` dans la réserve : un `read` renvoie 0 (fin), on rend `\"cd\"`. Au 3e appel, un 3e `read` renvoie 0 et la réserve est vide : `NULL`."),
+        TRY("Pourquoi `static char *stash;` et pas `char *stash;` ?",
+            "Sans `static`, la réserve serait perdue (et jamais libérée) à la fin de chaque appel : le début de la ligne suivante disparaîtrait."),
+        TRY("Modif possible en soutenance : ne pas rendre le `\\n` à la fin des lignes. Que changes-tu ?",
+            "Dans `gnl_get_line`, on ne compte plus le `\\n` (on enlève `if (stash[len] == '\\n') len++;`). `gnl_next_stash` saute toujours le `\\n`, donc rien d'autre ne change."),
+        RECAP("Une variable `static` locale garde la réserve entre deux appels (les globales sont interdites).",
+              "`read` lit des blocs de `BUFFER_SIZE` octets sans `'\\0'` : utilise sa valeur de retour.",
+              "On lit jusqu'au premier `\\n` seulement, puis : ligne = début de la réserve, réserve = la suite.",
+              "Tampon alloué avec `malloc`, réserve libérée à la fin du fichier : pas de fuite.",
+              "Bonus : `static char *stash[FD_MAX]`, une réserve par fd.")],
+       [q("Que garde la variable static de get_next_line ?", ["le fd", "ce qui a été lu en trop au dernier appel", "le nombre de lignes lues", "le BUFFER_SIZE"], 1, "Le début de la ligne suivante, lu par le dernier read, doit survivre jusqu'au prochain appel."),
+        q("read(fd, buf, 42) renvoie 0. Cela veut dire…", ["erreur", "fin du fichier", "ligne vide", "il faut relire"], 1, "0 = plus rien à lire ; -1 = erreur."),
+        q("Fichier \"a\\nb\". Que renvoie le 2e appel ?", ["\"b\\n\"", "\"b\"", "NULL", "\"\""], 1, "La dernière ligne n'a pas de \\n dans le fichier : on la rend telle quelle."),
+        q("Pourquoi ne pas écrire char buf[BUFFER_SIZE + 1] ?", ["c'est interdit par la norme", "avec BUFFER_SIZE=10000000, 10 Mo sur la pile : crash", "read ne l'accepte pas"], 1, "La pile fait 1 à 8 Mo : un gros tableau local la fait déborder. On utilise malloc."),
+        q("Comment le bonus gère-t-il plusieurs fd avec une seule static ?", ["une globale par fd", "un tableau de réserves indexé par le fd", "lseek", "il relit le fichier depuis le début"], 1, "static char *stash[FD_MAX] : une seule variable, une case par fd.")],
+       ["gnl_strchr", "gnl_strjoin", "gnl_get_line", "gnl_next_stash", "get_next_line", "get_next_line_bonus"])
+
 # --------------------------------------------------------------------------- parcours : ordre, niveaux, durees
 ORDER = ["compile", "memory", "ascii", "strings", "types", "pointers", "search", "memmove", "lcpy", "malloc",
-         "conv", "split", "recursion", "fd", "funcptr", "lists", "norm", "debug", "printf", "testprintf"]
+         "conv", "split", "recursion", "fd", "funcptr", "lists", "norm", "debug", "printf", "testprintf", "gnl"]
 _META = {"compile": ("Débutant", 10), "memory": ("Débutant", 12), "conv": ("Intermédiaire", 12),
          "recursion": ("Intermédiaire", 12), "debug": ("Intermédiaire", 12), "printf": ("Intermédiaire", 15),
-         "testprintf": ("Intermédiaire", 12)}
+         "testprintf": ("Intermédiaire", 12), "gnl": ("Intermédiaire", 20)}
 LESSONS_BY_ID.update({l["id"]: l for l in LESSONS})     # lesson() n'enregistre que dans LESSONS
 for _id, (_lv, _min) in _META.items():
     LESSONS_BY_ID[_id]["level"] = _lv

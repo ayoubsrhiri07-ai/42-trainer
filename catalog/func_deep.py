@@ -12,3 +12,4 @@ def deep(fid, a, *paras):
 from . import func_deep_p1  # noqa: E402,F401
 from . import func_deep_p2  # noqa: E402,F401
 from . import func_deep_printf  # noqa: E402,F401
+from . import func_deep_gnl  # noqa: E402,F401

@@ -1,5 +1,6 @@
 "use strict";
 /* 42 Trainer — interface (aucune dependance externe, fonctionne hors ligne). */
+const PART_LABEL = { 4: "ft_printf", 5: "get_next_line" };
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
@@ -88,7 +89,7 @@ function viewHome() {
   const chart = S.history.map((x) => `<div class="${x.xp ? "" : "zero"}" style="height:${x.xp ? Math.max(8, 100 * x.xp / max) : 4}%" title="${x.date} : ${x.xp} XP, ${x.solved} exo(s)"></div>`).join("");
   const labels = S.history.map((x) => `<span>${x.date.slice(8)}</span>`).join("");
   const bars = (obj, name) => Object.keys(obj).sort().map((k) => { const v = obj[k]; const p = v.total ? 100 * v.solved / v.total : 0;
-    return `<div class="row"><span style="width:90px">${name === "Partie" && k === "4" ? "ft_printf" : name + " " + k}</span><div class="bar sp"><i style="width:${p}%"></i></div><span class="muted">${v.solved}/${v.total}</span></div>`; }).join("");
+    return `<div class="row"><span style="width:90px">${name === "Partie" && PART_LABEL[k] ? PART_LABEL[k] : name + " " + k}</span><div class="bar sp"><i style="width:${p}%"></i></div><span class="muted">${v.solved}/${v.total}</span></div>`; }).join("");
   const rec = S.recommended;
   const log = S.log.length ? S.log.map((x) => `<div class="row"><span>✅ ${esc(x.id)}</span><span class="sp"></span><span class="ok-t">+${x.xp} XP</span></div>`).join("") : '<div class="muted">Rien pour l\'instant : valide ton premier exercice !</div>';
   $("#main").innerHTML = `
@@ -134,17 +135,17 @@ async function viewExercises() {
   const draw = () => {
     const f = exFilter;
     const shown = list.filter((e) => f === "all" || (f === "todo" && e.status !== "solved") || (f === "solved" && e.status === "solved") ||
-      (f === "p1" && e.part === 1) || (f === "p2" && e.part === 2) || (f === "p3" && e.part === 3) || (f === "p4" && e.part === 4) || (f.startsWith("l") && e.level === +f.slice(1)));
-    const chips = [["all", "Tous"], ["todo", "À faire"], ["solved", "Validés"], ["p1", "Partie 1"], ["p2", "Partie 2"], ["p3", "Partie 3 · listes"], ["p4", "ft_printf"], ["l1", "Niveau 1"], ["l2", "Niveau 2"], ["l3", "Niveau 3"], ["l4", "Niveau 4"]]
+      (f === "p1" && e.part === 1) || (f === "p2" && e.part === 2) || (f === "p3" && e.part === 3) || (f === "p4" && e.part === 4) || (f === "p5" && e.part === 5) || (f.startsWith("l") && e.level === +f.slice(1)));
+    const chips = [["all", "Tous"], ["todo", "À faire"], ["solved", "Validés"], ["p1", "Partie 1"], ["p2", "Partie 2"], ["p3", "Partie 3 · listes"], ["p4", "ft_printf"], ["p5", "get_next_line"], ["l1", "Niveau 1"], ["l2", "Niveau 2"], ["l3", "Niveau 3"], ["l4", "Niveau 4"]]
       .map(([k, n]) => `<button class="chip ${f === k ? "on" : ""}" data-f="${k}">${n}</button>`).join("");
-    $("#main").innerHTML = `<h1>Exercices <span class="muted" style="font-size:1rem">libft · ft_printf</span></h1>
+    $("#main").innerHTML = `<h1>Exercices <span class="muted" style="font-size:1rem">libft · ft_printf · get_next_line</span></h1>
       <div class="filters">${chips}</div>
       <div class="grid g3">${shown.map((e) => `
         <div class="card ex ${e.status}" data-go="${e.id}">
           <div class="row"><b>${esc(e.title)}</b><span class="sp"></span>${e.status === "solved" ? '<span class="pill ok">✅ validé</span>' : e.status === "tried" ? '<span class="pill tried">essayé</span>' : ""}</div>
           <div class="muted">${esc(e.summary)}</div>
           <div class="pr">${esc(e.proto)}</div>
-          <div class="row"><span class="pill lvl">${stars(e.level)}</span><span class="pill">${e.part === 4 ? "ft_printf" : "Partie " + e.part}</span><span class="pill">${e.xp} XP</span></div>
+          <div class="row"><span class="pill lvl">${stars(e.level)}</span><span class="pill">${PART_LABEL[e.part] || "Partie " + e.part}</span><span class="pill">${e.xp} XP</span></div>
         </div>`).join("") || '<div class="muted">Aucun exercice ici.</div>'}</div>${FOOT}`;
     document.querySelectorAll(".chip").forEach((b) => b.onclick = () => { exFilter = b.dataset.f; draw(); });
     document.querySelectorAll("[data-go]").forEach((c) => c.onclick = () => { location.hash = "#/exercise/" + c.dataset.go; });
@@ -168,7 +169,7 @@ async function viewExercise(id, examMode, examState, chainState) {
       <h3>Description</h3><ul>${ex.details.map((d) => `<li>${fmt(d)}</li>`).join("")}</ul>
       <h3>Exemples</h3><table class="t">${ex.examples.map((e) => `<tr><td>${esc(e.call)}</td><td>→ ${fmt(e.result)}</td></tr>`).join("")}</table>
       <h3>Règles</h3><ul>
-        <li>Fonctions externes autorisées : ${ex.allowed.length ? ex.allowed.map((a) => `<code>${esc(a)}</code>`).join(", ") : "<b>aucune</b>"}. Tu peux utiliser tes autres fonctions <code>ft_*</code>.</li>
+        <li>Fonctions externes autorisées : ${ex.allowed.length ? ex.allowed.map((a) => `<code>${esc(a)}</code>`).join(", ") : "<b>aucune</b>"}. ${ex.part === 5 ? "<b>Ta libft est interdite</b> (pas de <code>ft_*</code>), ainsi que <code>lseek</code> et les variables globales." : "Tu peux utiliser tes autres fonctions <code>ft_*</code>."}</li>
         ${examMode ? "<li>Mode examen : la norme n'est pas vérifiée, pas d'indices.</li>" : "<li>La <b>norme</b> (norminette) est vérifiée : un exercice n'est validé que si la norme est OK.</li>"}
         <li>Compilation avec <code>-Wall -Wextra -Werror</code>.</li>
         ${ex.notes.map((n) => `<li>${fmt(n)}</li>`).join("")}</ul>
@@ -273,7 +274,7 @@ function renderResult(r, ex, examMode) {
   html += `<div class="step"><div class="h">Norminette ${tag(n.ok, n.skipped)}</div>${n.errors && n.errors.length ?
     `<div class="b">${n.errors.map((e) => `ligne ${e.line}, col ${e.col} — <b>${esc(e.code)}</b> : ${esc(e.msg)}`).join("\n")}</div>` : (n.raw && !n.ok ? `<div class="b">${esc(n.raw)}</div>` : n.raw ? `<div class="b skip-t">${esc(n.raw)}</div>` : "")}</div>`;
   const f = st.forbidden || {};
-  html += `<div class="step"><div class="h">Fonctions interdites ${tag(f.ok)}</div>${f.functions && f.functions.length ? `<div class="b ko-t">Tu utilises : ${f.functions.map(esc).join(", ")} (non autorisées pour cet exercice)</div>` : ""}</div>`;
+  html += `<div class="step"><div class="h">Fonctions interdites ${tag(f.ok)}</div>${f.functions && f.functions.length ? `<div class="b ko-t">Tu utilises : ${f.functions.map(esc).join(", ")} (non autorisées pour cet exercice)</div>` : ""}${f.globals && f.globals.length ? `<div class="b ko-t">Variable(s) globale(s) : ${f.globals.map(esc).join(", ")} (interdites : utilise une variable <code>static</code> dans la fonction)</div>` : ""}</div>`;
   const c = st.compile || {};
   html += `<div class="step"><div class="h">Compilation ${tag(c.ok)}</div>${c.output ? `<div class="b ${c.ok ? "" : "ko-t"}">${esc(c.output)}</div>` : ""}</div>`;
   if (st.tests) {

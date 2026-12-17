@@ -463,6 +463,7 @@ fn("ft_lstmap", "Crée une **nouvelle liste** dont chaque contenu est `f(contenu
    pitfalls=["Oublier `del(content)` quand `ft_lstnew` échoue : fuite du contenu produit par `f`.", "Modifier la liste d'origine."])
 
 from . import func_printf  # noqa: E402,F401  (partie 4 : ft_printf)
+from . import func_gnl  # noqa: E402,F401  (partie 5 : get_next_line)
 
 FUNCS_BY_ID = {f["id"]: f for f in FUNCS}
 
