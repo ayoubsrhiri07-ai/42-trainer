@@ -8,10 +8,12 @@ import json
 import mimetypes
 import os
 import re
+import signal
 import sys
 import threading
 import time
 import urllib.request
+import zlib
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -19,6 +21,7 @@ import engine
 import game
 from catalog import BY_ID, EXERCISES, LESSONS, LESSONS_BY_ID
 from catalog import func_courses
+from catalog.themes import HELPS, THEME_OF, THEMES
 
 game.LESSON_COUNT["n"] = len(LESSONS)
 
@@ -30,6 +33,19 @@ IDEAS_PATH = os.path.join(DATA, "ideas.json")
 APP = "42-trainer"
 PORTS = [int(os.environ["TRAINER_PORT"])] if os.environ.get("TRAINER_PORT") else list(range(4242, 4262))
 MAX_BODY = 256 * 1024
+
+
+def code_version():
+    """Change des qu'un fichier du code change : le lanceur remplace alors un vieux serveur encore lance."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    files = [os.path.join(here, d, f) for d in ("", "catalog", "web", "runtime")
+             for f in sorted(os.listdir(os.path.join(here, d)))]
+    return str(zlib.crc32(repr([(f, os.stat(f).st_mtime_ns) for f in files if os.path.isfile(f)]).encode()))
+
+
+VERSION = code_version()
+
+BY_THEME = [BY_ID[i] for t in THEMES for i in t[5]]     # ordre d'affichage : par theme, du plus simple au plus dur
 
 store = game.Store()
 grade_sem = threading.Semaphore(2)
@@ -62,7 +78,7 @@ def get_cfg():
 # ------------------------------------------------------------------ vues
 def exercise_summary(e, st):
     status = "solved" if st and st.get("solved") else ("tried" if st and st.get("attempts") else "new")
-    return {"id": e["id"], "title": e["title"], "part": e["part"], "level": e["level"], "xp": e["xp"],
+    return {"id": e["id"], "title": e["title"], "theme": THEME_OF[e["id"]], "level": e["level"], "xp": e["xp"],
             "proto": e["proto"], "summary": e["summary"], "status": status,
             "attempts": st.get("attempts", 0) if st else 0, "best": st.get("best", 0) if st else 0}
 
@@ -71,11 +87,8 @@ def build_state():
     d = store.data
     with store.lock:
         solved = {k for k, v in d["exercises"].items() if v.get("solved")}
-        parts = {}
-        for e in EXERCISES:
-            p = parts.setdefault(str(e["part"]), {"solved": 0, "total": 0})
-            p["total"] += 1
-            p["solved"] += e["id"] in solved
+        themes = [{"id": t[0], "icon": t[1], "title": t[2], "desc": t[3], "total": len(t[5]),
+                   "solved": sum(e in solved for e in t[5])} for t in THEMES]
         levels = {}
         for e in EXERCISES:
             p = levels.setdefault(str(e["level"]), {"solved": 0, "total": 0})
@@ -96,18 +109,27 @@ def build_state():
         exam = d["active_exam"]
         return {
             "level": game.level_info(d["xp"]), "streak": game.streak_info(d["days"]),
-            "solved": len(solved), "total": len(EXERCISES), "parts": parts, "levels": levels,
+            "solved": len(solved), "total": len(EXERCISES), "themes": themes, "levels": levels,
             "daily": {"id": daily_id, "title": BY_ID[daily_id]["title"],
                       "done": game.today() in d["daily_done"] or daily_id in solved,
                       "xp": BY_ID[daily_id]["xp"]},
             "recommended": recommended, "history": history, "achievements": ach,
             "exams": d["exams"][-10:], "exam": game.exam_view(exam, BY_ID),
             "chain": game.chain_view(d.get("active_chain"), BY_ID, store),
+            "program": game.program_view(d["program"], THEMES, BY_ID, LESSONS_BY_ID),
             "lessons": {"done": sum(1 for v in d.get("lessons", {}).values() if v.get("done")),
                         "total": len(LESSONS)},
             "log": d["log"][-8:][::-1], "config": get_cfg(),
             "tools": {k: bool(v) for k, v in engine.tools(get_cfg()).items()},
         }
+
+
+def helpers(ex_id):
+    """Fonctions qui aident a faire ex_id, avec la raison."""
+    with store.lock:
+        exs = store.data["exercises"]
+        return [{"id": h, "why": why, "solved": bool(exs.get(h, {}).get("solved"))}
+                for h, why in HELPS.get(ex_id, {}).items()]
 
 
 def exercise_detail(ex_id):
@@ -120,7 +142,7 @@ def exercise_detail(ex_id):
         revealed = e["hints"] if solved else e["hints"][:st["hints"]]
     out = {k: e[k] for k in ("id", "title", "file", "proto", "part", "level", "xp", "summary",
                               "details", "examples", "allowed", "notes")}
-    out.update({"starter": engine.starter_code(e, cfg), "draft": draft, "solved": solved,
+    out.update({"helps": helpers(ex_id), "starter": engine.starter_code(e, cfg), "draft": draft, "solved": solved,
                 "hints_total": len(e["hints"]), "hints": revealed, "attempts": st["attempts"],
                 "lessons": [{"id": l["id"], "title": l["title"], "icon": l["icon"]} for l in LESSONS if ex_id in l["related"]]})
     return out
@@ -255,22 +277,22 @@ def lessons_list():
 def funcs_list():
     with store.lock:
         exs = store.data["exercises"]
-        return [{"id": e["id"], "part": e["part"], "level": e["level"], "proto": e["proto"],
+        return [{"id": e["id"], "theme": THEME_OF[e["id"]], "level": e["level"], "proto": e["proto"],
                  "role": func_courses.FUNCS_BY_ID[e["id"]]["role"],
-                 "solved": bool(exs.get(e["id"], {}).get("solved"))} for e in EXERCISES if e["id"] in func_courses.FUNCS_BY_ID]
+                 "solved": bool(exs.get(e["id"], {}).get("solved"))} for e in BY_THEME if e["id"] in func_courses.FUNCS_BY_ID]
 
 
 def func_detail(fid):
     f = func_courses.FUNCS_BY_ID[fid]
     e = BY_ID[fid]
-    ids = [x["id"] for x in EXERCISES if x["id"] in func_courses.FUNCS_BY_ID]
+    ids = [x["id"] for x in BY_THEME if x["id"] in func_courses.FUNCS_BY_ID]
     i = ids.index(fid)
     lines = func_courses.code_lines(fid)
     while lines and lines[-1] == "":
         lines.pop()
     with store.lock:
         solved = bool(store.data["exercises"].get(fid, {}).get("solved"))
-    return {"id": fid, "part": e["part"], "level": e["level"], "proto": e["proto"], "summary": e["summary"],
+    return {"id": fid, "theme": THEME_OF[fid], "helps": helpers(fid), "level": e["level"], "proto": e["proto"], "summary": e["summary"],
             "role": f["role"], "why": f["why"], "code": lines, "walk": f["walk"], "cases": f["cases"],
             "trace": f["trace"], "pitfalls": f["pitfalls"], "solved": solved,
             "prev": ids[i - 1] if i > 0 else None, "next": ids[i + 1] if i + 1 < len(ids) else None}
@@ -292,6 +314,19 @@ def do_quiz(body):
     if lid not in LESSONS_BY_ID:
         return 404, {"error": "cours inconnu"}
     return 200, game.lesson_submit(store, EXERCISES, LESSONS_BY_ID[lid], body.get("answers"))
+
+
+def do_program(action, body):
+    if action == "start":
+        game.program_start(store, THEMES, body.get("theme"), body.get("minutes"), BY_ID, LESSONS_BY_ID)
+    elif action == "skip":
+        if not game.program_mark(store, (body.get("kind") == "lesson", body.get("id")), "skipped"):
+            return 400, {"error": "cette etape n'est pas dans ton programme"}
+    else:
+        with store.lock:
+            store.data["program"] = None
+            store.save()
+    return 200, {"program": game.program_view(store.data["program"], THEMES, BY_ID, LESSONS_BY_ID)}
 
 
 def do_chain(action):
@@ -357,12 +392,12 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         try:
             if path == "/api/ping":
-                return self._send(200, {"app": APP})
+                return self._send(200, {"app": APP, "version": VERSION, "pid": os.getpid()})
             if path == "/api/state":
                 return self._send(200, build_state())
             if path == "/api/exercises":
                 with store.lock:
-                    items = [exercise_summary(e, store.data["exercises"].get(e["id"])) for e in EXERCISES]
+                    items = [exercise_summary(e, store.data["exercises"].get(e["id"])) for e in BY_THEME]
                 return self._send(200, items)
             m = re.fullmatch(r"/api/exercise/([A-Za-z0-9_]+)", path)
             if m:
@@ -408,6 +443,10 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/quiz":
                 code, obj = do_quiz(body)
                 return self._send(code, obj)
+            m = re.fullmatch(r"/api/program/(start|skip|stop)", path)
+            if m:
+                code, obj = do_program(m.group(1), body)
+                return self._send(code, obj)
             m = re.fullmatch(r"/api/chain/(start|skip|stop)", path)
             if m:
                 code, obj = do_chain(m.group(1))
@@ -440,11 +479,22 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def already_running(port):
+    """True si notre appli, a jour, repond sur ce port. Une version perimee est arretee (port libere)."""
     try:
         with urllib.request.urlopen("http://127.0.0.1:%d/api/ping" % port, timeout=1.5) as r:
-            return json.loads(r.read().decode()).get("app") == APP
+            ping = json.loads(r.read().decode())
     except Exception:
         return False
+    if ping.get("app") != APP or ping.get("version") == code_version():
+        return ping.get("app") == APP
+    os.kill(ping["pid"], signal.SIGTERM)     # vieux serveur : ses donnees sont deja sur le disque
+    for _ in range(50):
+        time.sleep(0.1)
+        try:
+            urllib.request.urlopen("http://127.0.0.1:%d/api/ping" % port, timeout=0.5)
+        except Exception:
+            return False
+    return True
 
 
 def bind(handler=Handler):

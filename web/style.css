@@ -190,3 +190,4 @@ fieldset.q.good { border-color: var(--ok); } fieldset.q.bad { border-color: var(
 .walkdeep p { margin: 8px 0; line-height: 1.55; }
 .walkdeep pre.proto { margin: 8px 0; }
 @media (max-width: 900px) { .walkrow { grid-template-columns: 1fr; } }
+.pick { font: inherit; color: var(--text); text-align: left; } .pick[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); } .pick .bar { display: block; width: 100%; }

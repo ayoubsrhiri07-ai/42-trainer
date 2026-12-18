@@ -79,6 +79,7 @@ async function viewLesson(id) {
       if (r.level_up) setTimeout(() => modal(`<h2>⬆️ Niveau ${r.level.level} !</h2><p>Tu es maintenant <b>${esc(r.level.title)}</b>.</p><button class="btn" onclick="closeModal()">Continuer</button>`), 700);
       (r.new_achievements || []).forEach((a, i) => setTimeout(() => toast(`<b>${a.icon} Succès débloqué</b><br>${esc(a.title)}`, "gold", 7000), 900 * (i + 1)));
       await refresh();
+      if (r.perfect && S.program) $("#quizres").insertAdjacentHTML("beforeend", programNext());
     } catch (err) { toast(esc(err.message), "err"); }
   };
 }
@@ -230,27 +231,20 @@ VIZ.split = (el) => {
 };
 
 /* ---------------------------------------------------------------- cours « fonction par fonction » */
-const PART_NAMES = { 1: "Partie 1 · libc", 2: "Partie 2 · en plus", 3: "Partie 3 · listes" };
-
 async function viewFuncs() {
   const list = await api("funcs");
   const seen = list.filter((f) => f.solved).length;
-  const parts = [1, 2, 3];
   $("#main").innerHTML = `
     <div class="pagehead"><div><h1>🔬 Fonction par fonction</h1>
-      <p class="muted">Pour chaque fonction de la libft : à quoi elle sert, le code <b>expliqué ligne par ligne</b>, les cas limites, un exemple déroulé à la main et les pièges. ⚠️ Chaque cours montre <b>une solution complète</b> : essaie d'abord l'exercice, ou lis le cours pour comprendre puis refais la fonction de mémoire.</p></div>
+      <p class="muted">Pour chaque fonction de la libft, de ft_printf et de get_next_line : à quoi elle sert, le code <b>expliqué ligne par ligne</b>, les cas limites, un exemple déroulé à la main et les pièges. ⚠️ Chaque cours montre <b>une solution complète</b> : essaie d'abord l'exercice, ou lis le cours pour comprendre puis refais la fonction de mémoire.</p></div>
       <div class="chipstat"><b>${seen}/${list.length}</b><span>fonctions validées</span></div></div>
-    ${parts.map((p) => {
-      const fs = list.filter((f) => f.part === p);
-      return fs.length ? `<h2 style="margin:18px 0 8px">${PART_NAMES[p]} <span class="muted small">(${fs.length})</span></h2>
-        <div class="grid g3">${fs.map((f) => `
+    ${byTheme(list, (f) => `
           <div class="card lesson ${f.solved ? "done" : ""}" data-f="${f.id}">
             <div class="muted small">${"★".repeat(f.level)}</div>
             <h3>${esc(f.id)}</h3>
             <div class="muted">${fmt(f.role)}</div>
             <div class="row" style="margin-top:auto">${f.solved ? '<span class="pill ok">✅ exercice validé</span>' : '<span class="pill">à découvrir</span>'}</div>
-          </div>`).join("")}</div>` : "";
-    }).join("")}${FOOT}`;
+          </div>`)}${FOOT}`;
   document.querySelectorAll("[data-f]").forEach((c) => c.onclick = () => { location.hash = "#/func/" + c.dataset.f; });
 }
 
@@ -264,9 +258,10 @@ async function viewFunc(id) {
   $("#main").innerHTML = `
     <a href="#/funcs" class="muted">← Fonction par fonction</a>
     <div class="card funcpage">
-      <div class="row"><h1 style="margin:0">🔬 ${esc(F.id)}</h1><span class="pill lvl">${PART_NAMES[F.part]}</span><span class="pill">${"★".repeat(F.level)}</span>${F.solved ? '<span class="pill ok">✅ exercice validé</span>' : ""}</div>
+      <div class="row"><h1 style="margin:0">🔬 ${esc(F.id)}</h1><span class="pill lvl">${esc(S.themes.find((t) => t.id === F.theme).title)}</span><span class="pill">${"★".repeat(F.level)}</span>${F.solved ? '<span class="pill ok">✅ exercice validé</span>' : ""}</div>
       <pre class="proto">${esc(F.proto)}</pre>
       <p>${fmt(F.role)}</p>
+      ${helpsBox(F.helps)}
       <div class="warnbox">⚠️ Ce cours montre <b>une solution complète</b>. Pour t'entraîner, tente l'exercice avant de lire, ou relis le cours puis réécris la fonction sans regarder.
         <a class="btn ghost sm" href="#/exercise/${F.id}">🧪 Faire l'exercice</a></div>
       ${F.why.length ? `<div class="tipbox">💡 ${F.why.map(fmt).join("<br>")}</div>` : ""}

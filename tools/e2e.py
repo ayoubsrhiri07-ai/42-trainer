@@ -143,20 +143,20 @@ def main():
         # 6c. cours et quiz
         from catalog import LESSONS
         c, lst = call("lessons")
-        check("20 cours listes (dont listes chainees, Makefile, memoire, debug, ft_printf et ses tests)", c == 200 and len(lst) == len(LESSONS) >= 20
-              and {"lists", "compile", "memory", "conv", "recursion", "debug", "printf", "testprintf"} <= {l["id"] for l in lst}, len(lst))
+        check("21 cours listes (dont listes chainees, Makefile, memoire, debug, ft_printf et ses tests, get_next_line)", c == 200 and len(lst) == len(LESSONS) >= 21
+              and {"lists", "compile", "memory", "conv", "recursion", "debug", "printf", "testprintf", "gnl"} <= {l["id"] for l in lst}, len(lst))
         check("tous les cours ont un niveau et une duree", all(l.get("level") and l.get("time") for l in lst), [l["id"] for l in lst if not l.get("level")])
         parts = {}
         for e in server.EXERCISES:
             parts[e["part"]] = parts.get(e["part"], 0) + 1
-        check("catalogue : libft v19.3 (23 + 11 + 9) + ft_printf (7)", parts == {1: 23, 2: 11, 3: 9, 4: 7}, parts)
+        check("catalogue : libft v19.3 (23 + 11 + 9) + ft_printf (7) + get_next_line (5)", parts == {1: 23, 2: 11, 3: 9, 4: 7, 5: 5}, parts)
         from catalog import func_courses
         probs = func_courses.check([e["id"] for e in server.EXERCISES])
-        check("cours fonction par fonction : 50 fonctions, toutes les lignes de code expliquees", not probs and len(func_courses.FUNCS) == 50, probs[:5])
+        check("cours fonction par fonction : 55 fonctions, toutes les lignes de code expliquees", not probs and len(func_courses.FUNCS) == 55, probs[:5])
         nodeep = [(x["id"], w[0]) for x in func_courses.FUNCS for w in x["walk"] if len(w) < 4 or not w[3]]
         check("chaque explication de ligne a son detail « pourquoi on ecrit ca »", not nodeep, nodeep[:5])
         c, fl = call("funcs")
-        check("API /funcs : 50 cours", c == 200 and len(fl) == 50, c)
+        check("API /funcs : 55 cours", c == 200 and len(fl) == 55, c)
         c, fd = call("func/ft_split")
         check("API /func/ft_split : code, explications, voisins", c == 200 and fd["code"] and fd["walk"] and fd["prev"] and fd["next"], fd.get("prev"))
         c, _ = call("func/inconnu")
@@ -175,6 +175,35 @@ def main():
         check("quiz deja reussi : 0 XP", r["perfect"] and r["gained"] == 0)
         c, r = call("quiz", {"id": L["id"], "answers": [1]})
         check("reponses invalides : 400", c == 400)
+        # 6d. themes, fonctions qui aident, programme
+        from catalog.themes import HELPS, THEMES
+        check("chaque exercice est dans un seul theme", sorted(i for t in THEMES for i in t[5]) == sorted(server.BY_ID))
+        check("cours et aides des themes existent", all(l in server.LESSONS_BY_ID for t in THEMES for l in t[4])
+              and all(h in server.BY_ID for k, v in HELPS.items() for h in (k, *v)))
+        c, d = call("exercise/get_next_line")
+        check("get_next_line : 3 fonctions qui aident", [h["id"] for h in d["helps"]] == ["ft_gnl_read", "ft_gnl_line", "ft_gnl_rest"], d.get("helps"))
+        for bad in ({"theme": "xxx", "minutes": 30}, {"theme": "gnl", "minutes": 5}, {"theme": "gnl", "minutes": "30"}):
+            c, r = call("program/start", bad)
+            check("programme invalide refuse : %s" % bad, c == 400 and r.get("error"), (c, r))
+        for theme in ["auto", "review"] + [t[0] for t in THEMES]:
+            for minutes in (15, 60, 120):
+                c, r = call("program/start", {"theme": theme, "minutes": minutes})
+                st = r["program"]["steps"]
+                n_ex = sum(s["kind"] != "lesson" for s in st)
+                if not (n_ex and (n_ex == 1 or sum(s["minutes"] for s in st) <= minutes)):
+                    check("programme %s %d min : au moins un exercice, dans le temps" % (theme, minutes), False, st)
+        c, r = call("program/start", {"theme": "gnl", "minutes": 30})
+        st = r["program"]["steps"]
+        check("programme gnl 30 min : le cours puis la 1re brique", [s["id"] for s in st] == ["gnl", "ft_gnl_join"], st)
+        c, r = call("program/skip", {"kind": "lesson", "id": "gnl"})
+        check("passer une etape", r["program"]["steps"][0]["status"] == "skipped" and r["program"]["current"] == 1, r)
+        call("run", {"id": "ft_gnl_join", "code": ref("ft_gnl_join")})
+        c, r = call("state")
+        check("exercice valide : etape faite, programme termine", r["program"]["steps"][1]["status"] == "done" and r["program"]["current"] is None, r["program"])
+        c, r = call("program/start", {"theme": "gnl", "minutes": 30})
+        check("programme suivant : ne repropose pas ce qui est valide", "ft_gnl_join" not in [s["id"] for s in r["program"]["steps"] if s["kind"] == "exercise"], r)
+        c, r = call("program/stop", {})
+        check("arret du programme", c == 200 and r["program"] is None)
         # 7. securite
         c, r = call("run", {"id": "../../etc", "code": "x"})
         check("id d'exercice invalide : 404", c == 404)

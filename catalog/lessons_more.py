@@ -507,12 +507,53 @@ lesson("testprintf", "🧪", "Tester ft_printf comme la moulinette",
         q("Le testeur Tripouille est tout vert. Tu en conclus…", ["100 garanti", "très bon signe, pas une garantie", "norminette est inutile"], 1, "La moulinette a ses propres tests, et la norme se vérifie à part.")],
        ["ft_print_ptr", "ft_printf"])
 
+# --------------------------------------------------------------------------- projet get_next_line
+lesson("gnl", "📖", "get_next_line : lire un fichier ligne par ligne",
+       "La variable static, read et BUFFER_SIZE : comprendre le projet avant de l'écrire.",
+       [H("Le sujet en une phrase"),
+        P("Écrire `char *get_next_line(int fd)` : à chaque appel, elle renvoie **la ligne suivante** du fichier, avec son `\\n`, puis `NULL` quand il n'y a plus rien."),
+        CODE("fd = open(\"texte.txt\", O_RDONLY);\nline = get_next_line(fd);\nwhile (line)\n{\n\tprintf(\"%s\", line);\n\tfree(line);\n\tline = get_next_line(fd);\n}\nclose(fd);"),
+        H("1. Le problème"),
+        P("`read` ne connaît pas les lignes. Il donne des **paquets** de `BUFFER_SIZE` octets, coupés n'importe où :"),
+        CODE("fichier      : un\\ndeux\\ntrois\\n\nBUFFER_SIZE=5 : [un\\nde] [ux\\ntr] [ois\\n]"),
+        P("Le premier paquet contient la ligne 1 **et le début de la ligne 2**. Ce morceau en trop ne sera plus jamais donné par `read` : il faut le garder."),
+        H("2. La variable static"),
+        CODE("int\tcompteur(void)\n{\n\tstatic int\tn;      /* vaut 0 la premiere fois, garde sa valeur ensuite */\n\n\tn++;\n\treturn (n);         /* 1, puis 2, puis 3... */\n}"),
+        P("Une variable `static` ne disparaît pas à la fin de la fonction. C'est là qu'on met la **réserve** (`stash`) : tout ce qui est lu mais pas encore renvoyé."),
+        H("3. Les trois étapes"),
+        OL("**Lire** : ajouter des paquets à la réserve jusqu'à y trouver un `\\n`, ou la fin du fichier.",
+           "**Extraire** : copier la première ligne, `\\n` compris.",
+           "**Garder** : la réserve devient ce qui suit cette ligne."),
+        CODE("stash = \"un\\nde\"   ->  renvoie \"un\\n\",   stash = \"de\"\nlit \"ux\\ntr\"       ->  stash = \"deux\\ntr\"\n                  ->  renvoie \"deux\\n\", stash = \"tr\""),
+        H("4. Ce que renvoie read"),
+        UL("**> 0** : le nombre d'octets lus (parfois moins que `BUFFER_SIZE`).", "**0** : fin du fichier.", "**-1** : erreur. Il faut tout libérer et renvoyer `NULL`."),
+        WARN("`read` ne met **pas** de `'\\0'` à la fin. Alloue `BUFFER_SIZE + 1` octets et fais `buf[n] = '\\0'`."),
+        H("5. BUFFER_SIZE"),
+        P("L'école le choisit à la compilation. Ton code doit marcher avec **toutes** les valeurs, et aussi sans l'option :"),
+        CODE("cc -Wall -Wextra -Werror -D BUFFER_SIZE=42 get_next_line.c get_next_line_utils.c main.c\n\n/* dans get_next_line.h */\n# ifndef BUFFER_SIZE\n#  define BUFFER_SIZE 42\n# endif"),
+        UL("**1** : un octet à la fois, beaucoup de lectures.", "**10000000** : un tableau local ferait déborder la pile. Utilise `malloc`."),
+        H("6. Les règles du rendu"),
+        UL("Fichiers : `get_next_line.c`, `get_next_line_utils.c`, `get_next_line.h`.",
+           "Autorisé : `read`, `malloc`, `free`. Interdit : la libft, `lseek`, les variables globales.",
+           "Bonus : une seule variable `static`, et plusieurs fd lus en même temps (`static char *stash[1024];`)."),
+        TIP("Relis la version du sujet donnée par ton campus : ces règles peuvent changer un peu d'une année à l'autre."),
+        TRY("Le fichier contient `\"a\\n\\nb\"`. Que renvoient les 4 premiers appels ?", "`\"a\\n\"`, `\"\\n\"`, `\"b\"`, puis `NULL`. Une ligne vide est une ligne : elle vaut `\"\\n\"`."),
+        TRY("Pourquoi ne pas lire tout le fichier au premier appel ?", "Le sujet demande de lire le moins possible. Et sur un clavier (fd 0), il n'y a pas de « fin » : la fonction resterait bloquée."),
+        RECAP("`static` garde la réserve entre deux appels.", "Lire, extraire, garder le reste.", "`read` ne met pas de `'\\0'` et peut renvoyer -1.",
+              "Teste avec `BUFFER_SIZE` = 1, 42 et 10000000.", "À la fin : `free` de la réserve, puis `stash = NULL`.")],
+       [q("À quoi sert la variable static ?", ["à aller plus vite", "à garder ce qui a été lu en trop", "à stocker le fd"], 1, "Elle garde sa valeur entre deux appels."),
+        q("read renvoie 0. Cela veut dire…", ["erreur", "ligne vide", "fin du fichier"], 2, "Une erreur vaut -1. Une ligne vide contient quand même un \\n."),
+        q("Fichier \"a\\nb\" : que renvoie le 2e appel ?", ["\"b\"", "\"b\\n\"", "NULL"], 0, "La dernière ligne n'a pas de \\n dans le fichier : on n'en ajoute pas."),
+        q("Pourquoi allouer BUFFER_SIZE + 1 ?", ["pour le \\n", "pour le '\\0' que read ne met pas", "par sécurité"], 1, "On écrit buf[n] = '\\0' après chaque lecture."),
+        q("Avec BUFFER_SIZE=10000000, char buf[BUFFER_SIZE + 1] dans la fonction…", ["marche toujours", "ne compile pas", "fait déborder la pile"], 2, "La pile fait quelques Mo. malloc utilise le tas.")],
+       ["ft_gnl_join", "ft_gnl_line", "ft_gnl_rest", "ft_gnl_read", "get_next_line"])
+
 # --------------------------------------------------------------------------- parcours : ordre, niveaux, durees
 ORDER = ["compile", "memory", "ascii", "strings", "types", "pointers", "search", "memmove", "lcpy", "malloc",
-         "conv", "split", "recursion", "fd", "funcptr", "lists", "norm", "debug", "printf", "testprintf"]
+         "conv", "split", "recursion", "fd", "funcptr", "lists", "norm", "debug", "printf", "testprintf", "gnl"]
 _META = {"compile": ("Débutant", 10), "memory": ("Débutant", 12), "conv": ("Intermédiaire", 12),
          "recursion": ("Intermédiaire", 12), "debug": ("Intermédiaire", 12), "printf": ("Intermédiaire", 15),
-         "testprintf": ("Intermédiaire", 12)}
+         "testprintf": ("Intermédiaire", 12), "gnl": ("Intermédiaire", 15)}
 LESSONS_BY_ID.update({l["id"]: l for l in LESSONS})     # lesson() n'enregistre que dans LESSONS
 for _id, (_lv, _min) in _META.items():
     LESSONS_BY_ID[_id]["level"] = _lv

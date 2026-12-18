@@ -43,6 +43,31 @@ void	t_fail_nth(int n) { g_fail_in = n; }
 ** l'eleve) ne comptent pas pour t_fail_nth : voir les tests de ft_lstmap. */
 void	t_nofail(int on) { g_nofail = on; }
 
+static int	g_reads = 0;
+static int	g_read_fail = 0;
+static size_t	g_read_size = 0;
+
+ssize_t	t_read(int fd, void *buf, size_t n)
+{
+	g_reads++;
+	if (n > g_read_size)
+		g_read_size = n;
+	if (g_read_fail > 0 && --g_read_fail == 0)
+		return (-1);
+	return (read(fd, buf, n));
+}
+
+/* remet les compteurs a 0 ; fail_nth > 0 : le n-ieme read suivant renvoie -1 */
+void	t_read_reset(int fail_nth)
+{
+	g_reads = 0;
+	g_read_size = 0;
+	g_read_fail = fail_nth;
+}
+
+int		t_reads(void) { return (g_reads); }
+size_t	t_read_size(void) { return (g_read_size); }
+
 void	check_begin(const char *desc)
 {
 	g_desc = desc;

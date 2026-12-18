@@ -44,8 +44,9 @@ let lastCode = {};      // brouillons en cours (par exercice)
 
 async function refresh() {
   S = await api("state");
+  if (S.program) S.programEnd = Date.now() + S.program.left * 1000;
   const l = S.level;
-  $("#mini").innerHTML = `<div><b>Niv. ${l.level}</b> · ${esc(l.title)}</div>
+  $("#mini").innerHTML = programMini() + `<div><b>Niv. ${l.level}</b> · ${esc(l.title)}</div>
     <div class="bar"><i style="width:${l.pct}%"></i></div>
     <div class="muted">${l.into} / ${l.span} XP · total ${l.xp}</div>
     <div class="muted" style="margin-top:6px">🔥 série ${S.streak.current} j · ✅ ${S.solved}/${S.total}</div>`;
@@ -62,7 +63,12 @@ async function route() {
   const [page, arg] = h.split("/");
   try {
     await refresh();
+    if (!page && !sessionStorage.getItem("greeted")) {     /* au lancement : « on s'entraîne sur quoi ? » */
+      if (S.program && (S.program.current === null || !S.program.left)) await api("program/stop", {});
+      location.hash = "#/program"; return;
+    }
     if (!page) { setNav("home"); return viewHome(); }
+    if (page === "program") { sessionStorage.setItem("greeted", "1"); setNav("program"); return viewProgram(); }
     if (page === "exercises") { setNav("exercises"); return viewExercises(); }
     if (page === "exercise") { setNav("exercises"); return viewExercise(arg, false); }
     if (page === "lessons") { setNav("lessons"); return viewLessons(); }
@@ -88,7 +94,7 @@ function viewHome() {
   const chart = S.history.map((x) => `<div class="${x.xp ? "" : "zero"}" style="height:${x.xp ? Math.max(8, 100 * x.xp / max) : 4}%" title="${x.date} : ${x.xp} XP, ${x.solved} exo(s)"></div>`).join("");
   const labels = S.history.map((x) => `<span>${x.date.slice(8)}</span>`).join("");
   const bars = (obj, name) => Object.keys(obj).sort().map((k) => { const v = obj[k]; const p = v.total ? 100 * v.solved / v.total : 0;
-    return `<div class="row"><span style="width:90px">${name === "Partie" && k === "4" ? "ft_printf" : name + " " + k}</span><div class="bar sp"><i style="width:${p}%"></i></div><span class="muted">${v.solved}/${v.total}</span></div>`; }).join("");
+    return `<div class="row"><span style="width:150px">${name ? name + " " + k : esc(v.title)}</span><div class="bar sp"><i style="width:${p}%"></i></div><span class="muted">${v.solved}/${v.total}</span></div>`; }).join("");
   const rec = S.recommended;
   const log = S.log.length ? S.log.map((x) => `<div class="row"><span>✅ ${esc(x.id)}</span><span class="sp"></span><span class="ok-t">+${x.xp} XP</span></div>`).join("") : '<div class="muted">Rien pour l\'instant : valide ton premier exercice !</div>';
   $("#main").innerHTML = `
@@ -103,6 +109,7 @@ function viewHome() {
     </div>
     <div class="row">
       ${rec ? `<a class="btn xl" href="#/exercise/${rec}">▶ Continuer : ${esc(rec)}</a>` : '<span class="pill ok">Tout validé 🎉</span>'}
+      <a class="btn ghost xl" href="#/program">🎯 Mon programme</a>
       <a class="btn ghost xl" href="#/chain">⚡ Enchaînement</a>
     </div>
   </div>
@@ -122,30 +129,38 @@ function viewHome() {
     <div class="card"><h2>📈 14 derniers jours (XP)</h2><div class="chart">${chart}</div><div class="chart-l">${labels}</div></div>
   </div>
   <div class="grid g2">
-    <div class="card"><h2>Progression</h2>${bars(S.parts, "Partie")}<div style="height:10px"></div>${bars(S.levels, "Niveau")}</div>
+    <div class="card"><h2>Progression</h2>${bars(S.themes, "")}<div style="height:10px"></div>${bars(S.levels, "Niveau")}</div>
     <div class="card"><h2>Derniers exercices validés</h2>${log}</div>
   </div>${FOOT}`;
 }
 
 /* ---------------------------------------------------------------- liste */
+/* cartes rangées par thème, dans l'ordre conseillé */
+const byTheme = (list, card) => S.themes.map((t) => {
+  const items = list.filter((x) => x.theme === t.id);
+  return items.length ? `<h2 style="margin:22px 0 10px">${t.icon} ${esc(t.title)} <span class="muted small">${t.solved}/${t.total} validés</span></h2>
+    <div class="grid g3">${items.map(card).join("")}</div>` : "";
+}).join("");
+const helpsBox = (helps) => helps.length ? `<div class="tipbox"><b>🧩 Ces fonctions vont t'aider</b>${helps.map((h) =>
+  `<div style="margin-top:8px"><a class="btn ghost sm" href="#/func/${h.id}">${h.solved ? "✅" : "🔬"} ${esc(h.id)}</a> <span class="muted">${fmt(h.why)}</span></div>`).join("")}</div>` : "";
+
 let exFilter = "all";
 async function viewExercises() {
   const list = await api("exercises");
   const draw = () => {
     const f = exFilter;
-    const shown = list.filter((e) => f === "all" || (f === "todo" && e.status !== "solved") || (f === "solved" && e.status === "solved") ||
-      (f === "p1" && e.part === 1) || (f === "p2" && e.part === 2) || (f === "p3" && e.part === 3) || (f === "p4" && e.part === 4) || (f.startsWith("l") && e.level === +f.slice(1)));
-    const chips = [["all", "Tous"], ["todo", "À faire"], ["solved", "Validés"], ["p1", "Partie 1"], ["p2", "Partie 2"], ["p3", "Partie 3 · listes"], ["p4", "ft_printf"], ["l1", "Niveau 1"], ["l2", "Niveau 2"], ["l3", "Niveau 3"], ["l4", "Niveau 4"]]
+    const shown = list.filter((e) => f === "all" || (f === "todo" && e.status !== "solved") || (f === "solved" && e.status === "solved") || f === e.theme || f === "n" + e.level);
+    const chips = [["all", "Tous"], ["todo", "À faire"], ["solved", "Validés"], ...S.themes.map((t) => [t.id, t.icon + " " + t.title]), ["n1", "Niveau 1"], ["n2", "Niveau 2"], ["n3", "Niveau 3"], ["n4", "Niveau 4"]]
       .map(([k, n]) => `<button class="chip ${f === k ? "on" : ""}" data-f="${k}">${n}</button>`).join("");
-    $("#main").innerHTML = `<h1>Exercices <span class="muted" style="font-size:1rem">libft · ft_printf</span></h1>
+    $("#main").innerHTML = `<h1>Exercices <span class="muted" style="font-size:1rem">libft · ft_printf · get_next_line</span></h1>
       <div class="filters">${chips}</div>
-      <div class="grid g3">${shown.map((e) => `
+      ${byTheme(shown, (e) => `
         <div class="card ex ${e.status}" data-go="${e.id}">
           <div class="row"><b>${esc(e.title)}</b><span class="sp"></span>${e.status === "solved" ? '<span class="pill ok">✅ validé</span>' : e.status === "tried" ? '<span class="pill tried">essayé</span>' : ""}</div>
           <div class="muted">${esc(e.summary)}</div>
           <div class="pr">${esc(e.proto)}</div>
-          <div class="row"><span class="pill lvl">${stars(e.level)}</span><span class="pill">${e.part === 4 ? "ft_printf" : "Partie " + e.part}</span><span class="pill">${e.xp} XP</span></div>
-        </div>`).join("") || '<div class="muted">Aucun exercice ici.</div>'}</div>${FOOT}`;
+          <div class="row"><span class="pill lvl">${stars(e.level)}</span><span class="pill">${e.xp} XP</span></div>
+        </div>`) || '<div class="muted">Aucun exercice ici.</div>'}${FOOT}`;
     document.querySelectorAll(".chip").forEach((b) => b.onclick = () => { exFilter = b.dataset.f; draw(); });
     document.querySelectorAll("[data-go]").forEach((c) => c.onclick = () => { location.hash = "#/exercise/" + c.dataset.go; });
   };
@@ -163,6 +178,7 @@ async function viewExercise(id, examMode, examState, chainState) {
       <div class="row"><h1 style="margin:0">${esc(ex.title)}</h1><span class="sp"></span>
         <span class="pill lvl">${stars(ex.level)}</span><span class="pill">${ex.xp} XP</span>${ex.solved ? '<span class="pill ok">✅ validé</span>' : ""}</div>
       <p>${fmt(ex.summary)}</p>
+      ${examMode ? "" : helpsBox(ex.helps)}
       <h3>Fichier à rendre</h3><code>${esc(ex.file)}</code>
       <h3>Prototype</h3><pre class="proto">${esc(ex.proto)};</pre>
       <h3>Description</h3><ul>${ex.details.map((d) => `<li>${fmt(d)}</li>`).join("")}</ul>
@@ -238,12 +254,13 @@ async function viewExercise(id, examMode, examState, chainState) {
     if (running) return;
     running = true;
     const btn = $("#runBtn"); btn.disabled = true;
-    $("#out").innerHTML = `<div class="card" style="margin-top:12px"><span class="spin"></span> Moulinette en cours… <span class="muted">(norminette, compilation, tests — environ 5 s)</span></div>`;
+    $("#out").innerHTML = `<div class="card" style="margin-top:12px"><span class="spin"></span> Moulinette en cours… <span class="muted">(norminette, compilation, tests — 5 à 10 s)</span></div>`;
     try {
       const r = await api("run", { id, code: ta.value, exam: !!examMode, chain: !!chainState });
       if (r.result && r.result.code && r.result.code !== ta.value) { const pos = ta.selectionStart; ta.value = r.result.code; ta.selectionStart = ta.selectionEnd = Math.min(pos, ta.value.length); lines(); }
       renderResult(r, ex, examMode);
       await refresh();
+      if (r.result.validated && !examMode && !chainState && S.program) $("#out").insertAdjacentHTML("afterbegin", programNext());
       if (r.exam_state) { examState = r.exam_state; }
       if (examMode && r.exam && r.exam.advanced) {
         if (r.exam.finished) return finishExam();

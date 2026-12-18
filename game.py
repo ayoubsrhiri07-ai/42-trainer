@@ -72,7 +72,8 @@ ACH_BY_ID = {a[0]: a for a in ACHIEVEMENTS}
 def default_progress():
     return {"version": 1, "created": time.time(), "xp": 0, "exercises": {}, "drafts": {},
             "days": {}, "daily": {}, "daily_done": [], "achievements": {}, "exams": [],
-            "active_exam": None, "log": [], "chains": [], "active_chain": None, "lessons": {}}
+            "active_exam": None, "log": [], "chains": [], "active_chain": None, "lessons": {},
+            "program": None}
 
 
 class Store:
@@ -220,6 +221,7 @@ def apply_validation(store, ex, exercises):
                 d["log"] = d["log"][-200:]
         info_after = level_info(d["xp"])
         new_ach = check_achievements(store, exercises)
+        program_mark(store, (False, ex["id"]), "done")
         store.save()
         return {"first_time": first_time, "gained": gained, "lines": lines,
                 "level_up": info_after["level"] > info_before["level"],
@@ -265,6 +267,79 @@ def check_achievements(store, exercises):
             d["achievements"][aid] = time.time()
             new.append({"id": aid, "title": ACH_BY_ID[aid][1], "icon": ACH_BY_ID[aid][3]})
     return new
+
+
+# ------------------------------------------------------------------ programme d'entrainement
+EX_MINUTES = {1: 10, 2: 15, 3: 25, 4: 45}      # duree estimee d'un exercice selon son niveau
+
+
+def program_build(data, themes, theme, minutes, by_id, lessons):
+    """Choisit les etapes : un cours pas encore reussi, puis les exercices a faire dans l'ordre du theme,
+    puis des revisions s'il reste du temps. theme : id d'un theme, "auto" (la suite) ou "review" (revisions)."""
+    solved = {k: v.get("solved_at") or 0 for k, v in data["exercises"].items() if v.get("solved") and k in by_id}
+    if theme == "auto":
+        picked = [next((t for t in themes if any(e not in solved for e in t[5])), themes[0])]
+    elif theme == "review":
+        picked = themes
+    else:
+        picked = [t for t in themes if t[0] == theme]
+    if not picked:
+        raise ValueError("theme inconnu")
+    ids = [e for t in picked for e in t[5]]
+    todo = [] if theme == "review" else [e for e in ids if e not in solved]
+    again = sorted((e for e in ids if e in solved), key=solved.get)     # les plus anciens d'abord
+    if not todo and not again:
+        raise ValueError("Rien à réviser pour l'instant : valide d'abord un exercice.")
+    steps, left = [], minutes
+    if todo:
+        lid = next((l for l in picked[0][4] if not data["lessons"].get(l, {}).get("done")), None)
+        if lid and lessons[lid]["time"] <= minutes / 2:
+            steps.append({"kind": "lesson", "id": lid, "minutes": lessons[lid]["time"]})
+            left -= lessons[lid]["time"]
+    for i, e in enumerate(todo):
+        cost = EX_MINUTES[by_id[e]["level"]]
+        if i and cost > left:       # toujours au moins un exercice, meme long
+            break
+        steps.append({"kind": "exercise", "id": e, "minutes": cost})
+        left -= cost
+    for e in again:
+        cost = (EX_MINUTES[by_id[e]["level"]] + 1) // 2
+        if not steps or cost <= left:
+            steps.append({"kind": "review", "id": e, "minutes": cost})
+            left -= cost
+    return steps
+
+
+def program_start(store, themes, theme, minutes, by_id, lessons):
+    if type(minutes) is not int or not 10 <= minutes <= 240:
+        raise ValueError("durée invalide (entre 10 et 240 minutes)")
+    with store.lock:
+        steps = program_build(store.data, themes, theme, minutes, by_id, lessons)
+        store.data["program"] = {"theme": theme, "minutes": minutes, "started": time.time(), "steps": steps}
+        store.save()
+
+
+def program_mark(store, ids, status):
+    """Marque l'etape (kind, id) du programme en cours : "done" ou "skipped". Retourne True si elle existe."""
+    with store.lock:
+        for s in (store.data["program"] or {"steps": []})["steps"]:
+            if (s["kind"] == "lesson", s["id"]) == ids and s.get("status") != "done":
+                s["status"] = status
+                store.save()
+                return True
+    return False
+
+
+def program_view(program, themes, by_id, lessons):
+    if not program:
+        return None
+    steps = [{**s, "status": s.get("status", "todo"),
+              "title": (lessons if s["kind"] == "lesson" else by_id)[s["id"]]["title"]}
+             for s in program["steps"] if s["id"] in (lessons if s["kind"] == "lesson" else by_id)]
+    names = {"auto": "La suite de ton parcours", "review": "Révisions", **{t[0]: t[2] for t in themes}}
+    return {"title": names.get(program["theme"], ""), "minutes": program["minutes"], "steps": steps,
+            "left": max(0, int(program["started"] + program["minutes"] * 60 - time.time())),
+            "current": next((i for i, s in enumerate(steps) if s["status"] == "todo"), None)}
 
 
 # ------------------------------------------------------------------ enchainement
@@ -377,6 +452,8 @@ def lesson_submit(store, exercises, lesson, answers):
         st["best"] = max(st["best"], good)
         gained, new_ach, lvl_up = 0, [], False
         perfect = good == len(qs)
+        if perfect:
+            program_mark(store, (True, lesson["id"]), "done")
         if perfect and not st["done"]:
             st["done"] = True
             before = level_info(store.data["xp"])

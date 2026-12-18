@@ -134,7 +134,7 @@ def make_header(filename, login, email):
     return "\n".join(lines) + "\n\n"
 
 
-_PROTO_RE = re.compile(r"^(?P<t>[\w\s]+?)\s*(?P<s>\**)(?P<n>ft_\w+)\((?P<a>.*)\)$")
+_PROTO_RE = re.compile(r"^(?P<t>[\w\s]+?)\s*(?P<s>\**)(?P<n>ft_\w+|get_next_line)\((?P<a>.*)\)$")
 
 
 def starter_code(ex, cfg):
@@ -170,7 +170,7 @@ atoi atol atoll atof itoa memset memcpy memmove memchr memcmp bzero calloc reall
 printf fprintf sprintf snprintf dprintf vprintf puts putchar fputs fputc putc scanf sscanf fscanf
 gets fgets getchar getc fopen fclose fread fwrite fflush toupper tolower isalpha isdigit isalnum
 isascii isprint isspace isupper islower ispunct iscntrl isgraph isxdigit abs labs llabs exit atexit
-qsort bsearch rand srand system getenv write read open close perror sleep usleep
+qsort bsearch rand srand system getenv write read open close lseek perror sleep usleep
 """.split())
 
 
@@ -266,7 +266,7 @@ def build_runtime(gcc, env):
     (liste d'objets ref, trace.o, erreur ou None)."""
     os.makedirs(os.path.join(BUILD, "ref"), exist_ok=True)
     trace_h = os.path.join(RUNTIME, "trace.h")
-    h_time = max(os.path.getmtime(os.path.join(REF_DIR, h)) for h in ("libft.h", "ft_printf.h"))
+    h_time = max(os.path.getmtime(os.path.join(REF_DIR, h)) for h in ("libft.h", "ft_printf.h", "get_next_line.h"))
     h_time = max(h_time, os.path.getmtime(trace_h))
     jobs = []
     trace_o = os.path.join(BUILD, "trace.o")
@@ -274,7 +274,7 @@ def build_runtime(gcc, env):
     if not os.path.isfile(trace_o) or os.path.getmtime(trace_o) < os.path.getmtime(src):
         jobs.append((trace_o, [gcc, "-w", "-c", src, "-o", trace_o] + _cflags_runtime()))
     objs = {}
-    for c in sorted(glob.glob(os.path.join(REF_DIR, "ft_*.c"))):
+    for c in sorted(glob.glob(os.path.join(REF_DIR, "*.c"))):
         name = os.path.splitext(os.path.basename(c))[0]
         o = os.path.join(BUILD, "ref", name + ".o")
         objs[name] = o
@@ -329,7 +329,7 @@ def describe_exit(rc):
         return ""
     u = rc & 0xFFFFFFFF if rc >= 0 else rc
     table = {0xC0000005: "Segmentation fault (acces memoire invalide)",
-             0xC00000FD: "Stack overflow (recursion infinie ?)",
+             0xC00000FD: "Stack overflow (recursion infinie, ou tableau local trop grand ?)",
              0xC0000094: "Division par zero", 0xC0000409: "Programme arrete (stack/abort)",
              -11: "Segmentation fault (acces memoire invalide)", 139: "Segmentation fault",
              -6: "Abort", 134: "Abort"}
@@ -390,56 +390,72 @@ def grade(ex, code, cfg, check_norm=True):
         if err:
             res["fatal"] = err
             return res
-        sobj = os.path.join(work, target + ".o")
-        # libft.h est inclus de force : un prototype different de celui de la libft
-        # (ex. `int ft_strlen(char *)`) devient une erreur de compilation visible.
-        rc, out = _run_quiet_env([gcc, "-Wall", "-Wextra", "-Werror", "-include",
-                                  os.path.join(RUNTIME, "trace.h"), "-include", "libft.h",
-                                  "-c", src, "-o", sobj]
-                                 + _cflags_runtime(), env)
-        out = out.replace(work + os.sep, "").replace(work, "")
-        res["steps"]["compile"] = {"ok": rc == 0, "output": out[:3000]}
-        if rc != 0:
-            return _done()
+        # BUFFER_SIZE : comme a l'ecole, on recompile et on reteste avec plusieurs valeurs (get_next_line)
+        tests = None
+        for size in ex.get("buffer_sizes", [None]):
+            define = ["-DBUFFER_SIZE=%d" % size] if size else []
+            sobj = os.path.join(work, target + ".o")
+            # Le header du projet est inclus de force : un prototype different de celui de la libft
+            # (ex. `int ft_strlen(char *)`) devient une erreur de compilation visible.
+            rc, out = _run_quiet_env([gcc, "-Wall", "-Wextra", "-Werror", "-include",
+                                      os.path.join(RUNTIME, "trace.h"), "-include", ex.get("header", "libft.h"),
+                                      "-c", src, "-o", sobj]
+                                     + _cflags_runtime() + define, env)
+            out = out.replace(work + os.sep, "").replace(work, "")
+            res["steps"]["compile"] = {"ok": rc == 0, "output": out[:3000]}
+            if rc != 0:
+                return _done()
 
-        # 4. tests
-        tsrc = os.path.join(work, "test.c")
-        with open(tsrc, "w", encoding="utf-8", newline="\n") as f:
-            f.write('#include "harness.h"\n' + ex["tests"])
-        tobj = os.path.join(work, "test.o")
-        rc, out = _run_quiet_env([gcc, "-w", "-c", tsrc, "-o", tobj] + _cflags_runtime(), env)
-        if rc != 0:
-            res["fatal"] = "Erreur interne dans les tests de cet exercice : " + out[:500]
-            return res
-        exe = os.path.join(work, "test.exe" if IS_WIN else "test")
-        # allow-multiple-definition : un helper de l'eleve (ex. ft_print_char dans ft_printf.c)
-        # ne doit pas entrer en conflit avec la solution de reference ; sobj passe avant, il gagne.
-        link = ([gcc, tobj, sobj, trace_o] + [o for n, o in sorted(objs.items()) if n != target]
-                + ["-Wl,--allow-multiple-definition", "-o", exe])
-        for _try in range(4):  # Windows : l'antivirus verrouille parfois collect2.exe un instant
-            rc, out = _run_quiet_env(link, env)
-            if rc == 0 or "CreateProcess" not in out:
+            # 4. tests
+            tsrc = os.path.join(work, "test.c")
+            with open(tsrc, "w", encoding="utf-8", newline="\n") as f:
+                f.write('#include "harness.h"\n' + ex["tests"])
+            tobj = os.path.join(work, "test.o")
+            rc, out = _run_quiet_env([gcc, "-w", "-c", tsrc, "-o", tobj] + _cflags_runtime() + define, env)
+            if rc != 0:
+                res["fatal"] = "Erreur interne dans les tests de cet exercice : " + out[:500]
+                return res
+            refs = [o for n, o in sorted(objs.items()) if n != target]
+            if size and target != "ft_gnl_read":    # la brique qui lit doit avoir le meme BUFFER_SIZE que l'eleve
+                robj = os.path.join(work, "ref_read.o")
+                rc, out = _run_quiet_env([gcc, "-w", "-include", os.path.join(RUNTIME, "trace.h"), "-c",
+                                          os.path.join(REF_DIR, "ft_gnl_read.c"), "-o", robj]
+                                         + _cflags_runtime() + define, env)
+                if rc != 0:
+                    res["fatal"] = "Compilation du runtime impossible : " + out[:500]
+                    return res
+                refs.insert(0, robj)
+            exe = os.path.join(work, "test%s%s" % (size or "", ".exe" if IS_WIN else ""))
+            # allow-multiple-definition : un helper de l'eleve (ex. ft_print_char dans ft_printf.c)
+            # ne doit pas entrer en conflit avec la solution de reference ; sobj passe avant, il gagne.
+            link = ([gcc, tobj, sobj, trace_o] + refs + ["-Wl,--allow-multiple-definition", "-o", exe])
+            for _try in range(4):  # Windows : l'antivirus verrouille parfois collect2.exe un instant
+                rc, out = _run_quiet_env(link, env)
+                if rc == 0 or "CreateProcess" not in out:
+                    break
+                time.sleep(0.6)
+            if rc != 0:
+                msg = out.replace(work + os.sep, "")
+                res["steps"]["compile"] = {"ok": False, "output": "Erreur d'edition de liens :\n" + msg[:2000]}
+                return _done()
+            launch_err = None
+            for _try in range(6):  # l'antivirus peut verrouiller un .exe tout neuf quelques instants
+                try:
+                    rc, out, timed_out, flood = run_limited([exe], ex.get("timeout", 5), cwd=work, env=env)
+                    launch_err = None
+                    break
+                except OSError as e:
+                    launch_err = e
+                    time.sleep(0.7)
+            if launch_err:
+                res["fatal"] = ("Impossible de lancer le programme de test (%s). "
+                                "Reessaie dans quelques secondes (un antivirus ou un autre programme "
+                                "bloque peut-etre le fichier)." % launch_err)
+                return res
+            tests = merge_tests(tests, parse_tests(out, rc, timed_out, flood), size)
+            if tests["problem"]:
                 break
-            time.sleep(0.6)
-        if rc != 0:
-            msg = out.replace(work + os.sep, "")
-            res["steps"]["compile"] = {"ok": False, "output": "Erreur d'edition de liens :\n" + msg[:2000]}
-            return _done()
-        launch_err = None
-        for _try in range(6):  # l'antivirus peut verrouiller un .exe tout neuf quelques instants
-            try:
-                rc, out, timed_out, flood = run_limited([exe], ex.get("timeout", 5), cwd=work, env=env)
-                launch_err = None
-                break
-            except OSError as e:
-                launch_err = e
-                time.sleep(0.7)
-        if launch_err:
-            res["fatal"] = ("Impossible de lancer le programme de test (%s). "
-                            "Reessaie dans quelques secondes (un antivirus ou un autre programme "
-                            "bloque peut-etre le fichier)." % launch_err)
-            return res
-        res["steps"]["tests"] = parse_tests(out, rc, timed_out, flood)
+        res["steps"]["tests"] = tests
         return _done()
     finally:
         th = locals().get("norm_thread")
@@ -480,6 +496,20 @@ def parse_tests(out, rc, timed_out, flood):
     return {"ok": (not problem) and ko == 0 and total is not None and total > 0,
             "passed": n_ok, "total": max(expected, len(cases)), "cases": cases[:120],
             "problem": problem}
+
+
+def merge_tests(a, b, size):
+    """Ajoute les resultats b (obtenus avec BUFFER_SIZE=size) aux resultats a."""
+    if size:
+        tag = "BUFFER_SIZE=%d : " % size
+        for c in b["cases"]:
+            c["desc"] = tag + c["desc"]
+        if b["problem"]:
+            b["problem"] = tag + b["problem"]
+    if not a:
+        return b
+    return {"ok": a["ok"] and b["ok"], "passed": a["passed"] + b["passed"], "total": a["total"] + b["total"],
+            "cases": a["cases"] + b["cases"], "problem": a["problem"] or b["problem"]}
 
 
 def _finish(res):
