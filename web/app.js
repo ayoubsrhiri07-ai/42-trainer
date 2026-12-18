@@ -57,15 +57,22 @@ function setNav(r) { document.querySelectorAll("#nav a").forEach((a) => a.classL
 const FOOT = `<div class="foot">⚠️ 42 Trainer est un outil d'entraînement <b>non officiel</b> : sa moulinette imite celle de l'école mais peut différer de la vraie. Vérifie toujours avec le sujet de ton projet et les outils de l'école.</div>`;
 
 /* ---------------------------------------------------------------- routeur */
+/* fleche retour : pile des pages vues dans l'appli (la fenetre n'a pas de bouton retour) */
+const trail = [];
+let flushDraft = null;      // enregistre tout de suite le brouillon en attente avant de quitter un exercice
+
 async function route() {
   if (timerId) { clearInterval(timerId); timerId = null; }
+  if (flushDraft) { const f = flushDraft; flushDraft = null; await f(); }
+  if (trail.length > 1 && trail[trail.length - 2] === location.hash) trail.pop();
+  else if (trail[trail.length - 1] !== location.hash) trail.push(location.hash);
   const h = location.hash.replace(/^#\/?/, "");
   const [page, arg] = h.split("/");
   try {
     await refresh();
     if (!page && !sessionStorage.getItem("greeted")) {     /* au lancement : « on s'entraîne sur quoi ? » */
       if (S.program && (S.program.current === null || !S.program.left)) await api("program/stop", {});
-      location.hash = "#/program"; return;
+      trail.pop(); location.replace("#/program"); return;
     }
     if (!page) { setNav("home"); return viewHome(); }
     if (page === "program") { sessionStorage.setItem("greeted", "1"); setNav("program"); return viewProgram(); }
@@ -82,10 +89,15 @@ async function route() {
     if (page === "settings") { setNav("settings"); return viewSettings(); }
     location.hash = "#/";
   } catch (e) {
+    trail.length = 0;
     $("#main").innerHTML = `<div class="card"><h2>Oups</h2><p>${esc(e.message)}</p><p class="muted">Le serveur tourne-t-il encore ? Relance « Lancer 42 Trainer ».</p></div>`;
   }
 }
 window.addEventListener("hashchange", route);
+/* ajoute la fleche en haut de chaque page quand on peut revenir en arriere */
+new MutationObserver(() => {
+  if (trail.length > 1 && !$("#back")) $("#main").insertAdjacentHTML("afterbegin", '<button class="btn ghost sm" id="back" onclick="history.back()" title="Page précédente (Alt+←)">← Retour</button>');
+}).observe($("#main"), { childList: true });
 
 /* ---------------------------------------------------------------- accueil */
 function viewHome() {
@@ -201,7 +213,7 @@ async function viewExercise(id, examMode, examState, chainState) {
       <div class="editor"><pre class="gutter" id="gut"></pre><textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea></div>
       <div id="out"></div>
     </div>`;
-  const head = examMode ? examHeader(examState) : chainState ? chainHeader(chainState) : `<a href="#/exercises" class="muted">← Exercices</a>`;
+  const head = examMode ? examHeader(examState) : chainState ? chainHeader(chainState) : trail.length > 1 ? "" : `<a href="#/exercises" class="muted">← Exercices</a>`;
   $("#main").innerHTML = head + `<div class="ex-page" style="margin-top:10px">${subject}${editor}</div>`;
   if (examMode) startExamTimer(examState);
   if (chainState) bindChain();
@@ -217,7 +229,9 @@ async function viewExercise(id, examMode, examState, chainState) {
     lines();
     $("#saved").textContent = "…";
     clearTimeout(saveT);
-    saveT = setTimeout(() => api("save", { id, code: ta.value, exam: !!examMode }).then(() => { const s = $("#saved"); if (s) s.textContent = "brouillon enregistré"; }).catch(() => {}), 1200);
+    const save = () => { clearTimeout(saveT); flushDraft = null; return api("save", { id, code: ta.value, exam: !!examMode }).then(() => { const s = $("#saved"); if (s) s.textContent = "brouillon enregistré"; }).catch(() => {}); };
+    flushDraft = save;
+    saveT = setTimeout(save, 1200);
   });
   ta.addEventListener("keydown", (e) => {
     if (e.key === "Tab") {
